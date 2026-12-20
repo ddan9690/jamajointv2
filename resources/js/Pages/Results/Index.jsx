@@ -10,10 +10,10 @@ import {
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/Components/ui/button';
 
-const REPORT_LINKS = [
+const buildReportLinks = (exam) => [
     {
         label: 'School Ranking',
-        href: '#',
+        href: `/exams/${exam.id}/${exam.slug}/results/schools`,
         icon: Trophy,
     },
     {
@@ -34,6 +34,7 @@ const REPORT_LINKS = [
 ];
 
 export default function Index({ exam, results = {} }) {
+    const reportLinks = buildReportLinks(exam);
     const {
         participating_schools_count = 0,
         total_students_count = 0,
@@ -129,7 +130,7 @@ export default function Index({ exam, results = {} }) {
 
                 {/* Prominent Analysis & Ranking Navigation */}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-                    {REPORT_LINKS.map(({ label, href, icon: Icon }) => (
+                    {reportLinks.map(({ label, href, icon: Icon }) => (
                         <a
                             key={label}
                             href={href}

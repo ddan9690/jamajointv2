@@ -59,6 +59,19 @@ class Exam extends Model
         return $this->hasMany(Mark::class);
     }
 
+    public function resultSnapshots()
+    {
+        return $this->hasMany(ExamResultSnapshot::class);
+    }
+
+    public function currentResultSnapshot()
+    {
+        return $this->hasOne(ExamResultSnapshot::class)
+            ->where('is_current', true)
+            ->where('status', ExamResultSnapshot::STATUS_READY)
+            ->latestOfMany('version');
+    }
+
     /** Schools registered to take part in this exam. */
     public function schools()
     {

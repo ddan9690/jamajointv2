@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Exam;
 use App\Models\School;
+use App\Services\ExamSnapshotInvalidator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
@@ -58,6 +59,8 @@ class ExamSchoolController extends Controller
                 ->all()
         );
 
+        app(ExamSnapshotInvalidator::class)->invalidateExam($exam->id, 'schools_registered');
+
         return redirect()->route('exams.show', [$exam->id, $exam->slug]);
     }
 
@@ -68,6 +71,8 @@ class ExamSchoolController extends Controller
         Gate::authorize('manage', $exam);
 
         $exam->schools()->detach($school->id);
+
+        app(ExamSnapshotInvalidator::class)->invalidateExam($exam->id, 'school_deregistered');
 
         return back();
     }

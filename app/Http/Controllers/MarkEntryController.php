@@ -9,6 +9,7 @@ use App\Models\School;
 use App\Models\Stream;
 use App\Models\Student;
 use App\Models\User;
+use App\Services\ExamSnapshotInvalidator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -266,6 +267,10 @@ class MarkEntryController extends Controller
         ])->values()->all();
 
         Mark::upsert($rows, ['exam_paper_id', 'student_id'], ['score', 'submitted_by', 'updated_at']);
+
+        if (! empty($rows)) {
+            app(ExamSnapshotInvalidator::class)->invalidateExam($exam->id, 'marks_submitted');
+        }
 
         return response()->json(['saved' => count($rows)]);
     }

@@ -166,7 +166,7 @@ export default function Entry({ exam, school, stream, paper, students }) {
                                         <th className="px-4 py-2.5 font-medium">Adm</th>
                                         <th className="px-4 py-2.5 font-medium">Name</th>
                                         <th className="w-24 px-4 py-2.5 font-medium">Gender</th>
-                                        <th className="w-48 px-4 py-2.5 font-medium">Marks (0–100)</th>
+                                        <th className="w-48 px-4 py-2.5 font-medium">Marks</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -185,9 +185,11 @@ export default function Entry({ exam, school, stream, paper, students }) {
                                                         ref={(el) => {
                                                             inputRefs.current[index] = el;
                                                         }}
-                                                        type="text"
+                                                        type="number"
+                                                        min="0"
+                                                        max="100"
+                                                        step="1"
                                                         inputMode="numeric"
-                                                        placeholder="0–100"
                                                         value={scores[student.id] ?? ''}
                                                         aria-invalid={Boolean(cellError)}
                                                         aria-label={`Marks for ${student.name}`}
@@ -216,10 +218,7 @@ export default function Entry({ exam, school, stream, paper, students }) {
                     </div>
 
                     {students.length > 0 && (
-                        <div className="flex items-center justify-between gap-3">
-                            <p className="text-xs text-muted-foreground">
-                                Press Enter or Arrow Down to move to the next student. Allowed range: 0 to 100.
-                            </p>
+                        <div className="flex items-center justify-end gap-3">
                             <Button
                                 type="submit"
                                 disabled={submitting || hasValidationErrors}

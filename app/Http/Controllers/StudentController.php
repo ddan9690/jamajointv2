@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\School;
 use App\Models\Stream;
 use App\Models\Student;
+use App\Services\ExamSnapshotInvalidator;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -125,7 +126,15 @@ class StudentController extends Controller
         ]);
 
         // Only students that really belong to this stream can be deleted
-        Student::where('stream_id', $stream->id)->whereIn('id', $data['ids'])->delete();
+        $deleted = Student::where('stream_id', $stream->id)->whereIn('id', $data['ids'])->delete();
+
+        if ($deleted > 0) {
+            app(ExamSnapshotInvalidator::class)->invalidateForSchoolAndForm(
+                $school->id,
+                $stream->form_id,
+                'students_deleted'
+            );
+        }
 
         return back();
     }

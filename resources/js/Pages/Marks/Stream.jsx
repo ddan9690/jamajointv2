@@ -40,28 +40,16 @@ export default function Stream({ exam, school, stream, papers }) {
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="border-b text-left text-muted-foreground">
-                                        <th className="w-12 px-4 py-2.5 font-medium">#</th>
                                         <th className="px-4 py-2.5 font-medium">Paper</th>
-                                        <th className="px-4 py-2.5 font-medium">Code</th>
-                                        <th className="px-4 py-2.5 font-medium">Out Of</th>
-                                        <th className="px-4 py-2.5 font-medium">Contribution</th>
                                         <th className="px-4 py-2.5 text-right font-medium">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {papers.map((paper, index) => {
+                                    {papers.map((paper) => {
                                         const href = `${streamUrl}/papers/${paper.id}`;
                                         return (
                                             <tr key={paper.id} className="border-b last:border-0 hover:bg-muted/30">
-                                                <td className="px-4 py-2.5">{index + 1}</td>
                                                 <td className="whitespace-nowrap px-4 py-2.5 font-medium">{paper.name}</td>
-                                                <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
-                                                    {paper.code || '-'}
-                                                </td>
-                                                <td className="whitespace-nowrap px-4 py-2.5">{paper.out_of}</td>
-                                                <td className="whitespace-nowrap px-4 py-2.5">
-                                                    {paper.percentage_contribution}%
-                                                </td>
                                                 <td className="whitespace-nowrap px-4 py-2.5 text-right">
                                                     <Button
                                                         asChild
@@ -86,7 +74,7 @@ export default function Stream({ exam, school, stream, papers }) {
                                     })}
                                     {papers.length === 0 && (
                                         <tr>
-                                            <td colSpan="6" className="px-4 py-8 text-center text-muted-foreground">
+                                            <td colSpan="2" className="px-4 py-8 text-center text-muted-foreground">
                                                 No papers have been configured for this exam yet.
                                             </td>
                                         </tr>

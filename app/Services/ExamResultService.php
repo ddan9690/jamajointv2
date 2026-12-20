@@ -39,12 +39,16 @@ class ExamResultService
 
         $gradings = Grading::where('grading_system_id', $exam->grading_system_id)
             ->orderByDesc('min_score')
+            ->orderByDesc('points')
             ->get(['grade', 'min_score', 'max_score', 'points']);
+
+        $orderedGrades = $this->orderedGradeLabels($gradings);
+        $zeroGradeTemplate = array_fill_keys($orderedGrades, 0);
 
         $participatingSchoolsCount = $schools->count();
 
         if ($examPapers->isEmpty() || $schools->isEmpty() || $gradings->isEmpty()) {
-            return $this->emptyResult($participatingSchoolsCount, $examPapers);
+            return $this->emptyResult($participatingSchoolsCount, $examPapers, $schools, $zeroGradeTemplate);
         }
 
         $schoolIds = $schools->pluck('id')->all();
@@ -54,7 +58,7 @@ class ExamResultService
 
         // Build O(1) score (0..100) -> grading band lookup and grade -> points map
         $scoreToBand = $this->buildScoreLookup($gradings);
-        $gradePoints = $gradings->pluck('points', 'grade')->map(fn($p) => (int) $p)->all();
+        $gradePoints = $gradings->pluck('points', 'grade')->map(fn ($p) => (int) $p)->all();
         $maxSystemPoints = (int) ($gradings->max('points') ?? 0);
 
         $isPassingBand = static function (?object $band) use ($maxSystemPoints): bool {
@@ -74,7 +78,7 @@ class ExamResultService
             ->pluck('name', 'id')
             ->all();
 
-        $overallGrades = [];
+        $overallGrades = $zeroGradeTemplate;
         $totalStudents = 0;
         $maleStudents = 0;
         $femaleStudents = 0;
@@ -92,7 +96,7 @@ class ExamResultService
                 'male' => 0,
                 'female' => 0,
                 'passed' => 0,
-                'grades' => [],
+                'grades' => $zeroGradeTemplate,
                 'streams' => [],
             ];
         }
@@ -286,13 +290,12 @@ class ExamResultService
             ];
         }
 
-        // Summarize schools and streams, rank schools by mean_score desc
-        $schoolRankings = [];
-        foreach ($schoolStats as $sStat) {
-            if ($sStat['total'] === 0) {
-                continue;
-            }
+        // Summarize ALL participating schools (including 0-entry schools at the bottom)
+        $rankedSchools = [];
+        $unrankedSchools = [];
 
+        foreach ($schoolStats as $sStat) {
+            $hasEntries = $sStat['total'] > 0;
             $schoolSummary = $this->summarizeGroup($sStat['grades'], $sStat['total'], $gradePoints, $gradings);
 
             $streamsList = [];
@@ -302,46 +305,63 @@ class ExamResultService
                     'stream_id' => $stStat['stream_id'],
                     'name' => $streamsMap[$stStat['stream_id']] ?? 'Stream',
                     'total_students' => $stStat['total'],
+                    'mean_points' => $stSummary['mean_points'],
                     'mean_score' => $stSummary['mean_score'],
                     'mean_grade' => $stSummary['mean_grade'],
                     'pass_percentage' => $stStat['total'] > 0 ? round(($stStat['passed'] / $stStat['total']) * 100, 2) : 0.0,
                 ];
             }
 
-            usort($streamsList, static fn($a, $b) => (float) $b['mean_score'] <=> (float) $a['mean_score']);
+            usort($streamsList, static fn ($a, $b) => $b['mean_points'] <=> $a['mean_points']);
 
-            $schoolRankings[] = [
+            $entry = [
                 'school_id' => $sStat['school_id'],
                 'name' => $sStat['name'],
                 'slug' => $sStat['slug'],
                 'county' => $sStat['county'],
                 'type' => $sStat['type'],
+                'has_entries' => $hasEntries,
                 'total_students' => $sStat['total'],
                 'male_students' => $sStat['male'],
                 'female_students' => $sStat['female'],
+                'passed_students' => $sStat['passed'],
+                'grades' => $sStat['grades'],
+                'mean_points' => $schoolSummary['mean_points'],
                 'mean_score' => $schoolSummary['mean_score'],
                 'mean_grade' => $schoolSummary['mean_grade'],
-                'pass_percentage' => round(($sStat['passed'] / $sStat['total']) * 100, 2),
+                'pass_percentage' => $hasEntries ? round(($sStat['passed'] / $sStat['total']) * 100, 2) : 0.0,
                 'streams' => $streamsList,
             ];
+
+            if ($hasEntries) {
+                $rankedSchools[] = $entry;
+            } else {
+                $entry['position'] = null;
+                $unrankedSchools[] = $entry;
+            }
         }
 
-        usort($schoolRankings, static function (array $a, array $b): int {
-            return (float) $b['mean_score'] <=> (float) $a['mean_score']
+        // Rank schools using UNROUNDED mean_points descending (tie-aware competition ranking)
+        usort($rankedSchools, static function (array $a, array $b): int {
+            return $b['mean_points'] <=> $a['mean_points']
                 ?: $b['total_students'] <=> $a['total_students']
                 ?: strcmp($a['name'], $b['name']);
         });
 
-        $prevSchoolMean = null;
+        $prevSchoolMeanPoints = null;
         $schoolRank = 0;
-        foreach ($schoolRankings as $index => &$sRow) {
-            if ($prevSchoolMean === null || $sRow['mean_score'] !== $prevSchoolMean) {
+        foreach ($rankedSchools as $index => &$sRow) {
+            if ($prevSchoolMeanPoints === null || abs($sRow['mean_points'] - $prevSchoolMeanPoints) > 1e-12) {
                 $schoolRank = $index + 1;
-                $prevSchoolMean = $sRow['mean_score'];
+                $prevSchoolMeanPoints = $sRow['mean_points'];
             }
             $sRow['position'] = $schoolRank;
         }
         unset($sRow);
+
+        usort($unrankedSchools, static fn (array $a, array $b) => strcmp($a['name'], $b['name']));
+
+        $schoolRankings = array_merge($rankedSchools, $unrankedSchools);
 
         $overallSummary = $this->summarizeGroup($overallGrades, $totalStudents, $gradePoints, $gradings);
 
@@ -359,9 +379,28 @@ class ExamResultService
         ];
     }
 
-    private function emptyResult(int $participatingSchoolsCount, Collection $examPapers): array
+    /**
+     * Return unique grade labels ordered from highest min_score (and points) to lowest.
+     *
+     * @return array<int, string>
+     */
+    public function orderedGradeLabels(Collection $gradings): array
     {
-        $paperPerformance = $examPapers->map(fn($p) => [
+        return $gradings
+            ->pluck('grade')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    private function emptyResult(
+        int $participatingSchoolsCount,
+        Collection $examPapers,
+        Collection $schools,
+        array $zeroGradeTemplate
+    ): array {
+        $paperPerformance = $examPapers->map(fn ($p) => [
             'id' => $p->id,
             'name' => $p->paper_name,
             'code' => $p->paper_code,
@@ -374,6 +413,26 @@ class ExamResultService
             'pass_percentage' => 0.0,
         ])->values()->all();
 
+        $schoolRankings = $schools->map(fn ($school) => [
+            'school_id' => $school->id,
+            'name' => $school->name,
+            'slug' => $school->slug,
+            'county' => $school->county?->name,
+            'type' => $school->type,
+            'has_entries' => false,
+            'position' => null,
+            'total_students' => 0,
+            'male_students' => 0,
+            'female_students' => 0,
+            'passed_students' => 0,
+            'grades' => $zeroGradeTemplate,
+            'mean_points' => 0.0,
+            'mean_score' => '0.0000',
+            'mean_grade' => null,
+            'pass_percentage' => 0.0,
+            'streams' => [],
+        ])->values()->all();
+
         return [
             'participating_schools_count' => $participatingSchoolsCount,
             'total_students_count' => 0,
@@ -383,7 +442,7 @@ class ExamResultService
             'mean_grade' => null,
             'pass_percentage' => 0.0,
             'paper_performance' => $paperPerformance,
-            'school_rankings' => [],
+            'school_rankings' => $schoolRankings,
             'student_standings' => [],
         ];
     }
@@ -395,7 +454,7 @@ class ExamResultService
 
         for ($score = 0; $score <= 100; $score++) {
             $matched = $gradings->first(
-                static fn($g) => $score >= (int) $g->min_score && $score <= (int) $g->max_score
+                static fn ($g) => $score >= (int) $g->min_score && $score <= (int) $g->max_score
             );
             $lookup[$score] = $matched ?: $fallback;
         }
@@ -407,6 +466,7 @@ class ExamResultService
     {
         if ($total <= 0) {
             return [
+                'mean_points' => 0.0,
                 'mean_score' => '0.0000',
                 'mean_grade' => null,
             ];
@@ -420,6 +480,7 @@ class ExamResultService
         $meanPoints = $totalPoints / $total;
 
         return [
+            'mean_points' => $meanPoints,
             'mean_score' => number_format($meanPoints, 4, '.', ''),
             'mean_grade' => $this->resolveMeanGrade($meanPoints, $gradings),
         ];

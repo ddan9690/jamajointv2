@@ -101,7 +101,7 @@
         {{-- Analysis Report Links --}}
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <a
-                href="#"
+                href="{{ route('exams.results.schools', [$exam->id, $exam->slug]) }}"
                 class="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm font-medium text-card-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
             >
                 <span>School Ranking</span>

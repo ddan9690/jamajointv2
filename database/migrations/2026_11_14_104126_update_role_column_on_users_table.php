@@ -12,8 +12,10 @@ return new class extends Migration
      */
     public function up(): void
     {
-        // Using raw SQL statement for robust ENUM column modification across MySQL/MariaDB
-        DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('super_admin', 'exam_admin', 'teacher') NOT NULL DEFAULT 'teacher'");
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            // Using raw SQL statement for robust ENUM column modification across MySQL/MariaDB
+            DB::statement("ALTER TABLE users MODIFY COLUMN role ENUM('super_admin', 'exam_admin', 'teacher') NOT NULL DEFAULT 'teacher'");
+        }
     }
 
     /**
@@ -21,6 +23,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        DB::statement("ALTER TABLE users MODIFY COLUMN role VARCHAR(255) NOT NULL DEFAULT 'teacher'");
+        if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+            DB::statement("ALTER TABLE users MODIFY COLUMN role VARCHAR(255) NOT NULL DEFAULT 'teacher'");
+        }
     }
 };

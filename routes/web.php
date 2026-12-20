@@ -98,6 +98,8 @@ Route::middleware('auth')->group(function () {
 
         // Results & processing
         Route::get('/{id}/{slug}/results', [ResultsController::class, 'index'])->name('results.show');
+        Route::get('/{id}/{slug}/results/schools', [ResultsController::class, 'schoolRanking'])->name('results.schools');
+        Route::get('/{id}/{slug}/results/schools/data', [ResultsController::class, 'schoolRankingData'])->name('results.schools.data');
         Route::get('/{id}/{slug}/processing', [ResultsController::class, 'processing'])->name('processing');
     });
 

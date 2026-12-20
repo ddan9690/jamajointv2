@@ -9,7 +9,7 @@ import { Label } from '@/Components/ui/label';
 
 const MAX_MB = 10;
 
-/** Client-side magic-byte check before uploading. */
+/** Client-side extension and size check before uploading. */
 async function checkFile(file) {
     const ext = file.name.split('.').pop().toLowerCase();
 
@@ -167,7 +167,7 @@ export default function StudentsImport({ school, form }) {
                     >
                         <CircleAlert className="mt-0.5 size-4 shrink-0" />
                         <div>
-                            <p className="font-medium">Import not started</p>
+                            <p className="font-medium">Import could not be completed</p>
                             <p className="mt-0.5">{errorMessage}</p>
                         </div>
                     </div>

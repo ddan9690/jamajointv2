@@ -23,7 +23,8 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
     public array $failures = [];
     public array $byStream = [];
 
-    protected $streamCache = [];
+    protected array $streamCache = [];
+    protected ?array $takenAdms = null;
     protected bool $headersChecked = false;
     protected int $line = 1; // Account for heading row
 
@@ -43,11 +44,13 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
         $now = now();
         $batch = [];
 
-        // Preload existing admission numbers for this school to prevent duplicates
-        $takenAdms = Student::where('school_id', $this->school->id)
-            ->pluck('admission_number')
-            ->mapWithKeys(fn ($adm) => [Str::lower($adm) => true])
-            ->all();
+        // Load existing admission numbers for this school once to prevent duplicates across DB and chunks
+        if ($this->takenAdms === null) {
+            $this->takenAdms = Student::where('school_id', $this->school->id)
+                ->pluck('admission_number')
+                ->mapWithKeys(fn ($adm) => [Str::lower(trim((string) $adm)) => true])
+                ->all();
+        }
 
         foreach ($rows as $row) {
             $this->line++;
@@ -68,6 +71,8 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
                 continue;
             }
 
+            $admKey = Str::lower($adm);
+
             // Validation rules per row
             $problem = match (true) {
                 $name === '' => 'name is missing',
@@ -77,7 +82,7 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
                 $streamName === '' => 'stream is missing',
                 mb_strlen($streamName) > 50 || Str::slug($streamName) === '' => 'stream name is not valid',
                 preg_match('/^[=+@]/', $name . '|' . $adm . '|' . $streamName) === 1 => 'values must not start with = + or @',
-                isset($takenAdms[Str::lower($adm)]) => "admission number {$adm} already exists in this school",
+                isset($this->takenAdms[$admKey]) => "admission number {$adm} already exists in this school",
                 default => null,
             };
 
@@ -89,7 +94,7 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
                 continue;
             }
 
-            $takenAdms[Str::lower($adm)] = true;
+            $this->takenAdms[$admKey] = true;
             $streamId = $this->resolveStreamId($streamName);
 
             $gender = match (true) {
@@ -120,28 +125,46 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
 
     protected function validateIncomingHeaders(array $keys): void
     {
-        $hasName = in_array('name', $keys);
-        $hasAdm = in_array('adm', $keys) || in_array('admno', $keys);
-        $hasStream = in_array('stream', $keys) || in_array('str', $keys);
+        $missing = [];
 
-        if (! $hasName || ! $hasAdm || ! $hasStream) {
+        if (! in_array('name', $keys, true)) {
+            $missing[] = 'name';
+        }
+
+        if (! in_array('adm', $keys, true) && ! in_array('admno', $keys, true)) {
+            $missing[] = 'adm (or admno)';
+        }
+
+        if (! in_array('stream', $keys, true) && ! in_array('str', $keys, true)) {
+            $missing[] = 'stream (or str)';
+        }
+
+        if (! in_array('gender', $keys, true)) {
+            $missing[] = 'gender';
+        }
+
+        if (! empty($missing)) {
             throw new InvalidArgumentException(
-                'The file structure lacks target headers. Ensure your worksheet includes columns precisely named: name, adm, and stream.'
+                'Missing required column(s): ' . implode(', ', $missing)
+                . '. Ensure the first row includes: name, adm (or admno), stream (or str), and gender.'
             );
         }
     }
 
     private function resolveStreamId(string $streamName): int
     {
-        $cacheKey = Str::slug($streamName);
+        $slug = Str::slug($streamName);
 
-        if (isset($this->streamCache[$cacheKey])) {
-            return $this->streamCache[$cacheKey];
+        if (isset($this->streamCache[$slug])) {
+            return $this->streamCache[$slug];
         }
 
         $stream = Stream::where('school_id', $this->school->id)
             ->where('form_id', $this->form->id)
-            ->where('name', $streamName)
+            ->where(function ($query) use ($slug, $streamName) {
+                $query->where('slug', $slug)
+                    ->orWhereRaw('LOWER(name) = ?', [Str::lower($streamName)]);
+            })
             ->first();
 
         if (! $stream) {
@@ -149,12 +172,13 @@ class SchoolStudentsImport implements ToCollection, WithHeadingRow, WithChunkRea
                 'school_id' => $this->school->id,
                 'form_id' => $this->form->id,
                 'name' => $streamName,
-                'slug' => Str::slug($streamName . '-' . $this->form->id . '-' . $this->school->id),
+                'slug' => $slug,
             ]);
             $this->streamsCreated++;
         }
 
-        $this->streamCache[$cacheKey] = $stream->id;
+        $this->streamCache[$slug] = $stream->id;
+
         return $stream->id;
     }
 }

@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Exam;
 use App\Services\ExamResultSnapshotService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 
@@ -15,6 +17,76 @@ class ResultsController extends Controller
     }
 
     public function index(Request $request, $id, $slug)
+    {
+        $resolved = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($resolved instanceof RedirectResponse) {
+            return $resolved;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshot($resolved);
+        $results = $this->snapshotService->toResultsPayload($snapshot);
+
+        return view('exams.results.index', [
+            'exam' => $resolved,
+            'results' => $results,
+            'snapshot' => $snapshot,
+        ]);
+    }
+
+    public function show(Request $request, $id, $slug)
+    {
+        return $this->index($request, $id, $slug);
+    }
+
+    public function schoolRanking(Request $request, $id, $slug)
+    {
+        $resolved = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($resolved instanceof RedirectResponse) {
+            return $resolved;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshot($resolved);
+        $ranking = $this->snapshotService->getSchoolRankingPayload($resolved, $snapshot);
+
+        return Inertia::render('Results/SchoolRanking', [
+            'exam' => $this->examData($resolved),
+            'ranking' => $ranking,
+            'resultsUrl' => route('exams.results.show', [$resolved->id, $resolved->slug]),
+            'userSchoolId' => $request->user()?->school_id,
+        ]);
+    }
+
+    public function schoolRankingData(Request $request, $id, $slug): JsonResponse|RedirectResponse
+    {
+        $resolved = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($resolved instanceof RedirectResponse) {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Exam results are still being processed.'], 423)
+                : $resolved;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshot($resolved);
+        $ranking = $this->snapshotService->getSchoolRankingPayload($resolved, $snapshot);
+
+        return response()->json([
+            'exam' => $this->examData($resolved),
+            'ranking' => $ranking,
+        ]);
+    }
+
+    public function processing(Request $request, $id, $slug)
+    {
+        $exam = $this->findExam($id, $slug);
+        $user = $request->user();
+
+        abort_unless($user->isSuperAdmin() || $exam->hasSchoolId($user->school_id), 403);
+
+        return Inertia::render('Exams/Processing', [
+            'exam' => $this->examData($exam),
+        ]);
+    }
+
+    private function resolveAuthorizedPublishedExam(Request $request, $id, $slug): Exam|RedirectResponse
     {
         $exam = $this->findExam($id, $slug);
         $user = $request->user();
@@ -29,30 +101,7 @@ class ResultsController extends Controller
             return redirect()->route('exams.processing', [$exam->id, $exam->slug]);
         }
 
-        $snapshot = $this->snapshotService->getActiveSnapshot($exam);
-        $results = $this->snapshotService->toResultsPayload($snapshot);
-
-        return Inertia::render('Results/Index', [
-            'exam' => $this->examData($exam),
-            'results' => $results,
-        ]);
-    }
-
-    public function show(Request $request, $id, $slug)
-    {
-        return $this->index($request, $id, $slug);
-    }
-
-    public function processing(Request $request, $id, $slug)
-    {
-        $exam = $this->findExam($id, $slug);
-        $user = $request->user();
-
-        abort_unless($user->isSuperAdmin() || $exam->hasSchoolId($user->school_id), 403);
-
-        return Inertia::render('Exams/Processing', [
-            'exam' => $this->examData($exam),
-        ]);
+        return $exam;
     }
 
     private function findExam($id, $slug): Exam
@@ -72,6 +121,8 @@ class ResultsController extends Controller
             'subject' => $exam->subject?->name,
             'form' => $exam->form?->name,
             'year' => $exam->academicYear?->name,
+            'term' => $exam->term ?? null,
+            'grading_system' => $exam->gradingSystem?->name,
             'status' => $exam->status,
             'results_visibility' => $exam->results_visibility,
         ];

@@ -86,6 +86,21 @@ class ExamResultService
 
         $schoolStats = [];
         foreach ($schools as $school) {
+            $schoolPapers = [];
+            foreach ($examPapers as $paper) {
+                $schoolPapers[$paper->id] = [
+                    'id' => $paper->id,
+                    'name' => $paper->paper_name,
+                    'code' => $paper->paper_code,
+                    'position' => (int) $paper->paper_position,
+                    'out_of' => (int) $paper->out_of,
+                    'percentage_contribution' => (float) $paper->percentage_contribution,
+                    'total' => 0,
+                    'passed' => 0,
+                    'grades' => [],
+                ];
+            }
+
             $schoolStats[$school->id] = [
                 'school_id' => $school->id,
                 'name' => $school->name,
@@ -97,6 +112,7 @@ class ExamResultService
                 'female' => 0,
                 'passed' => 0,
                 'grades' => $zeroGradeTemplate,
+                'papers' => $schoolPapers,
                 'streams' => [],
             ];
         }
@@ -130,6 +146,7 @@ class ExamResultService
                 $requiredPaperCount,
                 $totalContribution,
                 $papersById,
+                $streamsMap,
                 $scoreToBand,
                 $isPassingBand,
                 &$overallGrades,
@@ -166,7 +183,10 @@ class ExamResultService
                         continue;
                     }
 
+                    $sid = $student->school_id;
                     $weightedSum = 0.0;
+                    $studentPaperBreakdown = [];
+
                     foreach ($paperScores as $paperId => $rawScore) {
                         $paper = $papersById[$paperId];
                         $outOf = max(1, (int) $paper->out_of);
@@ -178,12 +198,27 @@ class ExamResultService
                         $paperPct = $this->clampScore((int) round(($rawScore / $outOf) * 100));
                         $paperBand = $scoreToBand[$paperPct];
                         $paperGrade = $paperBand->grade;
+                        $paperPassed = $isPassingBand($paperBand);
 
                         $paperStats[$paperId]['total']++;
                         $paperStats[$paperId]['grades'][$paperGrade] = ($paperStats[$paperId]['grades'][$paperGrade] ?? 0) + 1;
-                        if ($isPassingBand($paperBand)) {
+                        if ($paperPassed) {
                             $paperStats[$paperId]['passed']++;
                         }
+
+                        if (isset($schoolStats[$sid]['papers'][$paperId])) {
+                            $schoolStats[$sid]['papers'][$paperId]['total']++;
+                            $schoolStats[$sid]['papers'][$paperId]['grades'][$paperGrade] =
+                                ($schoolStats[$sid]['papers'][$paperId]['grades'][$paperGrade] ?? 0) + 1;
+                            if ($paperPassed) {
+                                $schoolStats[$sid]['papers'][$paperId]['passed']++;
+                            }
+                        }
+
+                        $studentPaperBreakdown[$paperId] = [
+                            'score' => $rawScore,
+                            'grade' => $paperGrade,
+                        ];
                     }
 
                     $overallPct = $totalContribution > 0
@@ -210,7 +245,6 @@ class ExamResultService
                     $overallGrades[$grade] = ($overallGrades[$grade] ?? 0) + 1;
 
                     // School accumulator
-                    $sid = $student->school_id;
                     if (isset($schoolStats[$sid])) {
                         $schoolStats[$sid]['total']++;
                         if ($student->gender === 'M') {
@@ -247,26 +281,31 @@ class ExamResultService
                         'gender' => $student->gender,
                         'school_id' => $student->school_id,
                         'stream_id' => $student->stream_id,
+                        'stream' => $streamsMap[$student->stream_id] ?? '',
+                        'raw_avg' => round($overallPct, 6),
                         'avg' => $studentAverage,
                         'grade' => $grade,
                         'points' => $points,
+                        'papers' => $studentPaperBreakdown,
                     ];
                 }
             }, 'id');
 
-        // Rank students descending by average score (tie-aware competition ranking)
+        // Rank students descending by unrounded average score (tie-aware competition ranking)
         usort($studentStandings, static function (array $a, array $b): int {
-            return $b['avg'] <=> $a['avg']
+            return $b['raw_avg'] <=> $a['raw_avg']
+                ?: $b['avg'] <=> $a['avg']
                 ?: $b['points'] <=> $a['points']
-                ?: strcmp((string) $a['adm'], (string) $b['adm']);
+                ?: strcmp((string) $a['adm'], (string) $b['adm'])
+                ?: $a['id'] <=> $b['id'];
         });
 
-        $prevAvg = null;
+        $prevRawAvg = null;
         $rank = 0;
         foreach ($studentStandings as $index => &$row) {
-            if ($prevAvg === null || $row['avg'] !== $prevAvg) {
+            if ($prevRawAvg === null || abs($row['raw_avg'] - $prevRawAvg) > 1e-9) {
                 $rank = $index + 1;
-                $prevAvg = $row['avg'];
+                $prevRawAvg = $row['raw_avg'];
             }
             $row['pos'] = $rank;
         }
@@ -314,6 +353,23 @@ class ExamResultService
 
             usort($streamsList, static fn ($a, $b) => $b['mean_points'] <=> $a['mean_points']);
 
+            $schoolPaperPerformance = [];
+            foreach ($sStat['papers'] as $spStat) {
+                $spSummary = $this->summarizeGroup($spStat['grades'], $spStat['total'], $gradePoints, $gradings);
+                $schoolPaperPerformance[] = [
+                    'id' => $spStat['id'],
+                    'name' => $spStat['name'],
+                    'code' => $spStat['code'],
+                    'position' => $spStat['position'],
+                    'out_of' => $spStat['out_of'],
+                    'percentage_contribution' => $spStat['percentage_contribution'],
+                    'eligible_students_count' => $spStat['total'],
+                    'mean_score' => $spSummary['mean_score'],
+                    'mean_grade' => $spSummary['mean_grade'],
+                    'pass_percentage' => $spStat['total'] > 0 ? round(($spStat['passed'] / $spStat['total']) * 100, 2) : 0.0,
+                ];
+            }
+
             $entry = [
                 'school_id' => $sStat['school_id'],
                 'name' => $sStat['name'],
@@ -330,6 +386,7 @@ class ExamResultService
                 'mean_score' => $schoolSummary['mean_score'],
                 'mean_grade' => $schoolSummary['mean_grade'],
                 'pass_percentage' => $hasEntries ? round(($sStat['passed'] / $sStat['total']) * 100, 2) : 0.0,
+                'paper_performance' => $schoolPaperPerformance,
                 'streams' => $streamsList,
             ];
 
@@ -430,6 +487,7 @@ class ExamResultService
             'mean_score' => '0.0000',
             'mean_grade' => null,
             'pass_percentage' => 0.0,
+            'paper_performance' => $paperPerformance,
             'streams' => [],
         ])->values()->all();
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from '@inertiajs/react';
 import {
     ArrowLeft,
     ChevronLeft,
@@ -19,6 +20,7 @@ export default function SchoolRanking({
     ranking,
     resultsUrl,
     userSchoolId = null,
+    canViewSchoolDetails = false,
 }) {
     // Default to Compact View; toggling never reloads or calls the backend.
     const [showGrades, setShowGrades] = useState(false);
@@ -326,17 +328,32 @@ export default function SchoolRanking({
                                                     className={`sticky left-14 z-10 min-w-44 border-r px-3 py-2.5 transition-colors sm:min-w-60 ${stickyBg}`}
                                                 >
                                                     <div className="flex flex-wrap items-center gap-1.5">
-                                                        <span
-                                                            className={`font-medium ${
-                                                                isTop
-                                                                    ? 'text-green-800 dark:text-green-200'
-                                                                    : school.has_entries
-                                                                      ? 'text-foreground'
-                                                                      : 'text-muted-foreground'
-                                                            }`}
-                                                        >
-                                                            {school.name}
-                                                        </span>
+                                                        {canViewSchoolDetails && school.slug ? (
+                                                            <Link
+                                                                href={`/exams/${exam.id}/${exam.slug}/results/schools/${school.school_id}/${school.slug}`}
+                                                                className={`font-medium underline-offset-2 hover:underline ${
+                                                                    isTop
+                                                                        ? 'text-green-800 dark:text-green-200'
+                                                                        : school.has_entries
+                                                                          ? 'text-primary hover:text-primary/80'
+                                                                          : 'text-muted-foreground hover:text-foreground'
+                                                                }`}
+                                                            >
+                                                                {school.name}
+                                                            </Link>
+                                                        ) : (
+                                                            <span
+                                                                className={`font-medium ${
+                                                                    isTop
+                                                                        ? 'text-green-800 dark:text-green-200'
+                                                                        : school.has_entries
+                                                                          ? 'text-foreground'
+                                                                          : 'text-muted-foreground'
+                                                                }`}
+                                                            >
+                                                                {school.name}
+                                                            </span>
+                                                        )}
                                                         {isMine && (
                                                             <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
                                                                 My School

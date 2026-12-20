@@ -100,6 +100,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/{slug}/results', [ResultsController::class, 'index'])->name('results.show');
         Route::get('/{id}/{slug}/results/schools', [ResultsController::class, 'schoolRanking'])->name('results.schools');
         Route::get('/{id}/{slug}/results/schools/data', [ResultsController::class, 'schoolRankingData'])->name('results.schools.data');
+        Route::get('/{id}/{slug}/results/schools/{school}/{schoolSlug}', [ResultsController::class, 'schoolPerformance'])->name('results.schools.show');
+        Route::get('/{id}/{slug}/results/schools/{school}/{schoolSlug}/data', [ResultsController::class, 'schoolPerformanceData'])->name('results.schools.show.data');
         Route::get('/{id}/{slug}/processing', [ResultsController::class, 'processing'])->name('processing');
     });
 

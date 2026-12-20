@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Exam;
+use App\Models\School;
+use App\Models\User;
 use App\Services\ExamResultSnapshotService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -45,6 +47,7 @@ class ResultsController extends Controller
             return $resolved;
         }
 
+        $user = $request->user();
         $snapshot = $this->snapshotService->getActiveSnapshot($resolved);
         $ranking = $this->snapshotService->getSchoolRankingPayload($resolved, $snapshot);
 
@@ -52,7 +55,8 @@ class ResultsController extends Controller
             'exam' => $this->examData($resolved),
             'ranking' => $ranking,
             'resultsUrl' => route('exams.results.show', [$resolved->id, $resolved->slug]),
-            'userSchoolId' => $request->user()?->school_id,
+            'userSchoolId' => $user?->school_id,
+            'canViewSchoolDetails' => $this->isAdminForExam($user, $resolved),
         ]);
     }
 
@@ -74,6 +78,60 @@ class ResultsController extends Controller
         ]);
     }
 
+    /** Detailed performance analysis for a single participating school (Super Admin & Exam Admin only). */
+    public function schoolPerformance(Request $request, $id, $slug, School $school, string $schoolSlug)
+    {
+        $exam = $this->resolveSchoolPerformanceExam($request, $id, $slug, $school, $schoolSlug);
+        if ($exam instanceof RedirectResponse) {
+            return $exam;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshot($exam);
+        $performance = $this->snapshotService->getSchoolPerformancePayload(
+            exam: $exam,
+            schoolId: $school->id,
+            snapshot: $snapshot,
+            page: (int) $request->integer('page', 1),
+            perPage: (int) $request->integer('per_page', 50),
+            search: (string) $request->input('search', ''),
+        );
+
+        return Inertia::render('Results/SchoolPerformance', [
+            'exam' => $this->examData($exam),
+            'school' => $this->schoolData($school),
+            'performance' => $performance,
+            'schoolRankingUrl' => route('exams.results.schools', [$exam->id, $exam->slug]),
+            'dataUrl' => route('exams.results.schools.show.data', [$exam->id, $exam->slug, $school->id, $school->slug]),
+        ]);
+    }
+
+    /** Paginated JSON endpoint for school-specific performance analysis (Super Admin & Exam Admin only). */
+    public function schoolPerformanceData(Request $request, $id, $slug, School $school, string $schoolSlug): JsonResponse|RedirectResponse
+    {
+        $exam = $this->resolveSchoolPerformanceExam($request, $id, $slug, $school, $schoolSlug);
+        if ($exam instanceof RedirectResponse) {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Exam results are still being processed.'], 423)
+                : $exam;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshot($exam);
+        $performance = $this->snapshotService->getSchoolPerformancePayload(
+            exam: $exam,
+            schoolId: $school->id,
+            snapshot: $snapshot,
+            page: (int) $request->integer('page', 1),
+            perPage: (int) $request->integer('per_page', 50),
+            search: (string) $request->input('search', ''),
+        );
+
+        return response()->json([
+            'exam' => $this->examData($exam),
+            'school' => $this->schoolData($school),
+            'performance' => $performance,
+        ]);
+    }
+
     public function processing(Request $request, $id, $slug)
     {
         $exam = $this->findExam($id, $slug);
@@ -84,6 +142,31 @@ class ResultsController extends Controller
         return Inertia::render('Exams/Processing', [
             'exam' => $this->examData($exam),
         ]);
+    }
+
+    private function resolveSchoolPerformanceExam(
+        Request $request,
+        $id,
+        $slug,
+        School $school,
+        string $schoolSlug
+    ): Exam|RedirectResponse {
+        $exam = $this->findExam($id, $slug);
+        $user = $request->user();
+
+        // Only Super Admin and Exam Admin may access detailed school performance pages.
+        abort_unless($this->isAdminForExam($user, $exam), 403);
+
+        // Validate school slug and membership in this exam's participating schools.
+        abort_unless($school->slug === $schoolSlug && $exam->hasSchoolId($school->id), 404);
+
+        if ($exam->status !== 'published') {
+            return redirect()->route('exams.processing', [$exam->id, $exam->slug]);
+        }
+
+        $school->loadMissing('county:id,name');
+
+        return $exam;
     }
 
     private function resolveAuthorizedPublishedExam(Request $request, $id, $slug): Exam|RedirectResponse
@@ -102,6 +185,23 @@ class ResultsController extends Controller
         }
 
         return $exam;
+    }
+
+    private function isAdminForExam(?User $user, Exam $exam): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin()) {
+            return true;
+        }
+
+        if ($user->isExamAdmin() && $exam->hasSchoolId($user->school_id)) {
+            return true;
+        }
+
+        return $exam->isManagedBy($user);
     }
 
     private function findExam($id, $slug): Exam
@@ -125,6 +225,17 @@ class ResultsController extends Controller
             'grading_system' => $exam->gradingSystem?->name,
             'status' => $exam->status,
             'results_visibility' => $exam->results_visibility,
+        ];
+    }
+
+    private function schoolData(School $school): array
+    {
+        return [
+            'id' => $school->id,
+            'slug' => $school->slug,
+            'name' => $school->name,
+            'county' => $school->county?->name,
+            'type' => $school->type,
         ];
     }
 }

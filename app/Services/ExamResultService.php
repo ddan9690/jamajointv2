@@ -505,7 +505,7 @@ class ExamResultService
         ];
     }
 
-    private function buildScoreLookup(Collection $gradings): array
+    public function buildScoreLookup(Collection $gradings): array
     {
         $lookup = [];
         $fallback = $gradings->last();
@@ -565,7 +565,7 @@ class ExamResultService
         return $best?->grade;
     }
 
-    private function clampScore(int $score): int
+    public function clampScore(int $score): int
     {
         return max(0, min(100, $score));
     }

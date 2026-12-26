@@ -23,7 +23,7 @@ const buildReportLinks = (exam) => [
     },
     {
         label: 'Overall Student Ranking',
-        href: '#',
+        href: `/exams/${exam.id}/${exam.slug}/results/students`,
         icon: Users,
     },
     {

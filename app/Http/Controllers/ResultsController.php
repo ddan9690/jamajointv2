@@ -132,6 +132,52 @@ class ResultsController extends Controller
         ]);
     }
 
+    /** Overall Student Ranking across all participating schools (100/page server-side pagination). */
+    public function studentRanking(Request $request, $id, $slug)
+    {
+        $exam = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($exam instanceof RedirectResponse) {
+            return $exam;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $ranking = $this->snapshotService->getOverallStudentRankingPayload(
+            exam: $exam,
+            snapshot: $snapshot,
+            page: (int) $request->integer('page', 1),
+        );
+
+        return Inertia::render('Results/StudentRanking', [
+            'exam' => $this->examData($exam),
+            'ranking' => $ranking,
+            'resultsUrl' => route('exams.results.show', [$exam->id, $exam->slug]),
+            'dataUrl' => route('exams.results.students.data', [$exam->id, $exam->slug]),
+        ]);
+    }
+
+    /** Paginated JSON endpoint for Overall Student Ranking (strictly 100 rows per page). */
+    public function studentRankingData(Request $request, $id, $slug): JsonResponse|RedirectResponse
+    {
+        $exam = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($exam instanceof RedirectResponse) {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Exam results are still being processed.'], 423)
+                : $exam;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $ranking = $this->snapshotService->getOverallStudentRankingPayload(
+            exam: $exam,
+            snapshot: $snapshot,
+            page: (int) $request->integer('page', 1),
+        );
+
+        return response()->json([
+            'exam' => $this->examData($exam),
+            'ranking' => $ranking,
+        ]);
+    }
+
     public function processing(Request $request, $id, $slug)
     {
         $exam = $this->findExam($id, $slug);

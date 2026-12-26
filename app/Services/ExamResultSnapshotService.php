@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Exam;
 use App\Models\ExamResultSnapshot;
+use App\Models\ExamResultSnapshotStudent;
 use App\Models\Grading;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -12,7 +13,30 @@ use Throwable;
 
 class ExamResultSnapshotService
 {
+    public const OVERALL_RANKING_PER_PAGE = 100;
+
     private const CACHE_TTL_HOURS = 24;
+
+    private const SNAPSHOT_BUILD_LOCK_SECONDS = 300;
+
+    private const SNAPSHOT_META_COLUMNS = [
+        'id',
+        'exam_id',
+        'version',
+        'status',
+        'is_current',
+        'trigger_reason',
+        'participating_schools_count',
+        'total_students_count',
+        'male_students_count',
+        'female_students_count',
+        'mean_score',
+        'mean_grade',
+        'pass_percentage',
+        'paper_performance',
+        'error_message',
+        'computed_at',
+    ];
 
     public function __construct(
         protected ExamResultService $resultService,
@@ -34,6 +58,16 @@ class ExamResultSnapshotService
         return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:school:{$schoolId}:v{$version}:performance";
     }
 
+    public function studentRankingMetaCacheKey(Exam $exam, int $version): string
+    {
+        return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:v{$version}:student_ranking:meta";
+    }
+
+    public function studentRankingPageCacheKey(Exam $exam, int $version, int $page): string
+    {
+        return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:v{$version}:student_ranking:page:{$page}";
+    }
+
     private function schoolRankingPointerKey(int $examId): string
     {
         return "exam:{$examId}:school_ranking:active_key";
@@ -42,6 +76,11 @@ class ExamResultSnapshotService
     private function schoolPerformancePointerKey(int $examId): string
     {
         return "exam:{$examId}:school_performance:active_keys";
+    }
+
+    private function studentRankingPointerKey(int $examId): string
+    {
+        return "exam:{$examId}:student_ranking:active_keys";
     }
 
     private function cacheStoreName(): string
@@ -72,6 +111,16 @@ class ExamResultSnapshotService
                 }
             }
             $store->forget($this->schoolPerformancePointerKey($examId));
+
+            $activeStudentKeys = $store->get($this->studentRankingPointerKey($examId));
+            if (is_array($activeStudentKeys)) {
+                foreach ($activeStudentKeys as $studentKey) {
+                    if (is_string($studentKey) && $studentKey !== '') {
+                        $store->forget($studentKey);
+                    }
+                }
+            }
+            $store->forget($this->studentRankingPointerKey($examId));
         } catch (Throwable $e) {
             Log::warning("Cache forget failed for exam {$examId}: {$e->getMessage()}");
         }
@@ -119,6 +168,52 @@ class ExamResultSnapshotService
             ->where('is_current', true)
             ->where('status', ExamResultSnapshot::STATUS_READY)
             ->latest('version')
+            ->firstOrFail();
+    }
+
+    /**
+     * Lightweight active snapshot metadata lookup (never loads school_rankings or student_standings JSON).
+     */
+    public function getActiveSnapshotMeta(Exam $exam): ExamResultSnapshot
+    {
+        $key = $this->cacheKey($exam->id);
+
+        try {
+            $cached = Cache::store($this->cacheStoreName())->get($key);
+            if ($cached instanceof ExamResultSnapshot && $cached->is_current && $cached->status === ExamResultSnapshot::STATUS_READY) {
+                return $cached;
+            }
+        } catch (Throwable $e) {
+            Log::warning("Cache read failed for exam {$exam->id}: {$e->getMessage()}");
+        }
+
+        $current = ExamResultSnapshot::where('exam_id', $exam->id)
+            ->where('is_current', true)
+            ->where('status', ExamResultSnapshot::STATUS_READY)
+            ->latest('version')
+            ->select(self::SNAPSHOT_META_COLUMNS)
+            ->first();
+
+        if ($current) {
+            return $current;
+        }
+
+        $pending = ExamResultSnapshot::where('exam_id', $exam->id)
+            ->where('status', ExamResultSnapshot::STATUS_PENDING)
+            ->latest('version')
+            ->first(['id', 'trigger_reason']);
+
+        $built = $this->build($exam->id, $pending?->id, $pending?->trigger_reason ?? 'on_demand');
+
+        if ($built && $built->status === ExamResultSnapshot::STATUS_READY) {
+            return $built;
+        }
+
+        return ExamResultSnapshot::where('exam_id', $exam->id)
+            ->where('is_current', true)
+            ->where('status', ExamResultSnapshot::STATUS_READY)
+            ->latest('version')
+            ->select(self::SNAPSHOT_META_COLUMNS)
             ->firstOrFail();
     }
 
@@ -257,6 +352,134 @@ class ExamResultSnapshotService
     }
 
     /**
+     * Return cached, server-side paginated (100/page) Overall Student Ranking derived strictly
+     * from the materialized exam_result_snapshot_students rows for the active snapshot version.
+     *
+     * Uses indexed row_num range scans (no deep OFFSET, no raw mark queries, no full-table loads).
+     */
+    public function getOverallStudentRankingPayload(
+        Exam $exam,
+        ?ExamResultSnapshot $snapshot = null,
+        int $page = 1,
+    ): array {
+        $snapshot ??= $this->getActiveSnapshotMeta($exam);
+
+        $metaKey = $this->studentRankingMetaCacheKey($exam, (int) $snapshot->version);
+        $meta = null;
+
+        try {
+            $cachedMeta = Cache::store($this->cacheStoreName())->get($metaKey);
+            if (is_array($cachedMeta) && (int) ($cachedMeta['version'] ?? -1) === (int) $snapshot->version) {
+                $meta = $cachedMeta;
+            }
+        } catch (Throwable $e) {
+            Log::warning("Student ranking meta cache read failed for exam {$exam->id}: {$e->getMessage()}");
+        }
+
+        if ($meta === null) {
+            // Upgrade legacy snapshots created before materialized student ranking rows existed
+            if ($this->snapshotNeedsStudentRankingsUpgrade($snapshot)) {
+                $upgraded = $this->build($exam->id, null, 'student_ranking_upgrade');
+                if ($upgraded && $upgraded->status === ExamResultSnapshot::STATUS_READY) {
+                    $snapshot = $upgraded;
+                    $metaKey = $this->studentRankingMetaCacheKey($exam, (int) $snapshot->version);
+                }
+            }
+
+            $meta = $this->buildStudentRankingMeta($snapshot);
+            $this->putStudentRankingCache($exam->id, $metaKey, $meta);
+        }
+
+        $perPage = self::OVERALL_RANKING_PER_PAGE;
+        $totalEligible = (int) $meta['total_eligible'];
+        $lastPage = max(1, (int) ceil($totalEligible / $perPage));
+        $currentPage = max(1, min($page, $lastPage));
+        $fromRow = $totalEligible > 0 ? (($currentPage - 1) * $perPage) + 1 : 0;
+        $toRow = $totalEligible > 0 ? min($totalEligible, $currentPage * $perPage) : 0;
+
+        $rows = [];
+        if ($totalEligible > 0) {
+            $pageKey = $this->studentRankingPageCacheKey($exam, (int) $meta['version'], $currentPage);
+            $cachedRows = null;
+
+            try {
+                $candidate = Cache::store($this->cacheStoreName())->get($pageKey);
+                if (is_array($candidate)) {
+                    $cachedRows = $candidate;
+                }
+            } catch (Throwable $e) {
+                Log::warning("Student ranking page cache read failed for exam {$exam->id} page {$currentPage}: {$e->getMessage()}");
+            }
+
+            if ($cachedRows !== null) {
+                $rows = $cachedRows;
+            } else {
+                // O(log N) indexed range scan via unique (snapshot_id, row_num) — avoids deep OFFSET scans
+                $records = DB::table('exam_result_snapshot_students')
+                    ->where('snapshot_id', (int) $meta['snapshot_id'])
+                    ->whereBetween('row_num', [$fromRow, $toRow])
+                    ->orderBy('row_num')
+                    ->get([
+                        'row_num',
+                        'position',
+                        'student_id',
+                        'school_id',
+                        'admission_number',
+                        'student_name',
+                        'school_name',
+                        'stream_name',
+                        'gender',
+                        'paper_scores',
+                        'avg',
+                        'grade',
+                    ]);
+
+                $rows = [];
+                foreach ($records as $record) {
+                    $decodedScores = is_string($record->paper_scores)
+                        ? json_decode($record->paper_scores, true)
+                        : (is_array($record->paper_scores) ? $record->paper_scores : []);
+
+                    $rows[] = [
+                        'row_num' => (int) $record->row_num,
+                        'position' => (int) $record->position,
+                        'student_id' => (int) $record->student_id,
+                        'school_id' => (int) $record->school_id,
+                        'adm' => (string) $record->admission_number,
+                        'name' => (string) $record->student_name,
+                        'school' => (string) $record->school_name,
+                        'stream' => (string) ($record->stream_name ?? ''),
+                        'gender' => $record->gender,
+                        'paper_scores' => is_array($decodedScores) ? $decodedScores : [],
+                        'avg' => (int) $record->avg,
+                        'grade' => $record->grade,
+                    ];
+                }
+
+                $this->putStudentRankingCache($exam->id, $pageKey, $rows);
+            }
+        }
+
+        return [
+            'version' => (int) $meta['version'],
+            'computed_at' => $meta['computed_at'],
+            'computed_at_human' => $meta['computed_at_human'],
+            'papers' => $meta['papers'],
+            'data' => $rows,
+            'meta' => [
+                'current_page' => $currentPage,
+                'per_page' => $perPage,
+                'last_page' => $lastPage,
+                'total' => $totalEligible,
+                'from' => $fromRow,
+                'to' => $totalEligible > 0 ? ($fromRow + count($rows) - 1) : 0,
+                'has_prev' => $currentPage > 1,
+                'has_next' => $currentPage < $lastPage,
+            ],
+        ];
+    }
+
+    /**
      * Return cached, paginated school-specific performance analysis derived from the active snapshot.
      * Reconciles directly with School Ranking (Entry, Mean Points, Mean Grade) and avoids recomputation.
      */
@@ -341,7 +564,7 @@ class ExamResultSnapshotService
 
     /**
      * Extract and normalize a single school's precomputed overview, paper metrics, and ranked students
-     * straight from the active ExamResultSnapshot (zero raw mark queries).
+     * straight from the active snapshot's materialized student table (zero raw mark queries).
      */
     private function buildSchoolPerformanceCacheEntry(Exam $exam, int $schoolId, ExamResultSnapshot $snapshot): array
     {
@@ -393,28 +616,101 @@ class ExamResultSnapshotService
 
         usort($papers, static fn (array $a, array $b) => $a['position'] <=> $b['position'] ?: $a['id'] <=> $b['id']);
 
-        $allStandings = is_array($snapshot->student_standings) ? $snapshot->student_standings : [];
         $schoolStudents = [];
 
-        foreach ($allStandings as $student) {
-            if ((int) ($student['school_id'] ?? 0) !== $schoolId) {
-                continue;
+        // Prefer indexed materialized rows from exam_result_snapshot_students (handles 10k+ exams fast)
+        $hasMaterialized = DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->exists();
+
+        if ($hasMaterialized) {
+            $gradings = Grading::where('grading_system_id', $exam->grading_system_id)
+                ->orderByDesc('min_score')
+                ->orderByDesc('points')
+                ->get(['grade', 'min_score', 'max_score', 'points']);
+            $scoreToBand = $gradings->isNotEmpty() ? $this->resultService->buildScoreLookup($gradings) : [];
+            $paperOutOfMap = [];
+            foreach ($papers as $p) {
+                $paperOutOfMap[$p['id']] = max(1, (int) $p['out_of']);
             }
 
-            $rawAvg = isset($student['raw_avg']) ? (float) $student['raw_avg'] : (float) ($student['avg'] ?? 0);
+            $records = DB::table('exam_result_snapshot_students')
+                ->where('snapshot_id', $snapshot->id)
+                ->where('school_id', $schoolId)
+                ->orderBy('row_num')
+                ->get([
+                    'student_id',
+                    'admission_number',
+                    'student_name',
+                    'stream_name',
+                    'gender',
+                    'paper_scores',
+                    'raw_avg',
+                    'avg',
+                    'grade',
+                    'points',
+                ]);
 
-            $schoolStudents[] = [
-                'id' => (int) ($student['id'] ?? 0),
-                'adm' => (string) ($student['adm'] ?? ''),
-                'name' => (string) ($student['name'] ?? ''),
-                'stream' => (string) ($student['stream'] ?? ''),
-                'gender' => $student['gender'] ?? null,
-                'papers' => is_array($student['papers'] ?? null) ? $student['papers'] : [],
-                'raw_avg' => $rawAvg,
-                'avg' => (int) ($student['avg'] ?? round($rawAvg)),
-                'grade' => $student['grade'] ?? null,
-                'points' => (int) ($student['points'] ?? 0),
-            ];
+            foreach ($records as $record) {
+                $rawScores = is_string($record->paper_scores)
+                    ? json_decode($record->paper_scores, true)
+                    : (is_array($record->paper_scores) ? $record->paper_scores : []);
+
+                $paperBreakdown = [];
+                if (is_array($rawScores)) {
+                    foreach ($rawScores as $paperId => $rawScore) {
+                        $pid = (int) $paperId;
+                        $scoreInt = (int) $rawScore;
+                        $paperGrade = null;
+                        if (! empty($scoreToBand)) {
+                            $outOf = $paperOutOfMap[$pid] ?? 100;
+                            $pct = $this->resultService->clampScore((int) round(($scoreInt / $outOf) * 100));
+                            $paperGrade = $scoreToBand[$pct]->grade ?? null;
+                        }
+                        $paperBreakdown[$pid] = [
+                            'score' => $scoreInt,
+                            'grade' => $paperGrade,
+                        ];
+                    }
+                }
+
+                $rawAvg = (float) $record->raw_avg;
+                $schoolStudents[] = [
+                    'id' => (int) $record->student_id,
+                    'adm' => (string) $record->admission_number,
+                    'name' => (string) $record->student_name,
+                    'stream' => (string) ($record->stream_name ?? ''),
+                    'gender' => $record->gender,
+                    'papers' => $paperBreakdown,
+                    'raw_avg' => $rawAvg,
+                    'avg' => (int) $record->avg,
+                    'grade' => $record->grade,
+                    'points' => (int) $record->points,
+                ];
+            }
+        } else {
+            // Legacy JSON fallback for pre-migration snapshots
+            $allStandings = is_array($snapshot->student_standings) ? $snapshot->student_standings : [];
+            foreach ($allStandings as $student) {
+                if ((int) ($student['school_id'] ?? 0) !== $schoolId) {
+                    continue;
+                }
+
+                $rawAvg = isset($student['raw_avg']) ? (float) $student['raw_avg'] : (float) ($student['avg'] ?? 0);
+
+                $schoolStudents[] = [
+                    'id' => (int) ($student['id'] ?? 0),
+                    'adm' => (string) ($student['adm'] ?? ''),
+                    'name' => (string) ($student['name'] ?? ''),
+                    'stream' => (string) ($student['stream'] ?? ''),
+                    'gender' => $student['gender'] ?? null,
+                    'papers' => is_array($student['papers'] ?? null) ? $student['papers'] : [],
+                    'raw_avg' => $rawAvg,
+                    'avg' => (int) ($student['avg'] ?? round($rawAvg)),
+                    'grade' => $student['grade'] ?? null,
+                    'points' => (int) ($student['points'] ?? 0),
+                ];
+            }
         }
 
         // Deterministic school-specific ranking using unrounded average descending
@@ -448,9 +744,52 @@ class ExamResultSnapshotService
     }
 
     /**
-     * Compute and persist a snapshot version safely under pessimistic locks.
+     * Compute, materialize student ranking rows in batches, and publish a snapshot version safely
+     * under a per-exam concurrency lock and pessimistic row locks.
      */
     public function build(int $examId, ?int $snapshotId = null, string $triggerReason = 'manual'): ?ExamResultSnapshot
+    {
+        $lock = null;
+        $lockAcquired = false;
+
+        try {
+            $lock = Cache::store($this->cacheStoreName())->lock(
+                "exam:{$examId}:snapshot_build_lock",
+                self::SNAPSHOT_BUILD_LOCK_SECONDS
+            );
+            $lockAcquired = $lock->block(15);
+        } catch (Throwable $e) {
+            // Proceed safely under DB transaction locks if cache lock backend is unavailable
+            Log::warning("Snapshot build lock unavailable for exam {$examId}: {$e->getMessage()}");
+            $lock = null;
+        }
+
+        try {
+            if ($lock !== null && ! $lockAcquired) {
+                $existingReady = ExamResultSnapshot::where('exam_id', $examId)
+                    ->where('is_current', true)
+                    ->where('status', ExamResultSnapshot::STATUS_READY)
+                    ->latest('version')
+                    ->first();
+
+                if ($existingReady) {
+                    return $existingReady;
+                }
+            }
+
+            return $this->executeBuild($examId, $snapshotId, $triggerReason);
+        } finally {
+            if ($lock !== null && $lockAcquired) {
+                try {
+                    $lock->release();
+                } catch (Throwable) {
+                    // Ignore release failures after TTL expiration
+                }
+            }
+        }
+    }
+
+    private function executeBuild(int $examId, ?int $snapshotId, string $triggerReason): ?ExamResultSnapshot
     {
         $exam = Exam::find($examId);
         if (! $exam) {
@@ -466,6 +805,10 @@ class ExamResultSnapshotService
                 : null;
 
             if ($existing) {
+                if ($existing->status === ExamResultSnapshot::STATUS_READY) {
+                    return $existing;
+                }
+
                 $existing->update([
                     'status' => ExamResultSnapshot::STATUS_PROCESSING,
                     'error_message' => null,
@@ -484,11 +827,34 @@ class ExamResultSnapshotService
             ]);
         });
 
+        if ($snapshot->status === ExamResultSnapshot::STATUS_READY) {
+            return $snapshot;
+        }
+
         try {
             $computed = $this->resultService->compute($exam);
+            $studentStandings = $computed['student_standings'] ?? [];
+            $schoolMetaById = [];
+
+            foreach ($computed['school_rankings'] ?? [] as $schoolRow) {
+                $schoolMetaById[(int) ($schoolRow['school_id'] ?? 0)] = [
+                    'name' => (string) ($schoolRow['name'] ?? ''),
+                    'slug' => isset($schoolRow['slug']) ? (string) $schoolRow['slug'] : null,
+                ];
+            }
+
+            // Materialize student ranking rows into indexed table BEFORE marking snapshot ready/current
+            $this->persistStudentRankingRows($snapshot->id, $examId, $studentStandings, $schoolMetaById);
+
+            // Free student standings array from memory and avoid writing a massive JSON blob
+            // into exam_result_snapshots (prevents max_allowed_packet failures at 10,000+ students).
+            unset($studentStandings);
+            $computed['student_standings'] = null;
 
             $finalSnapshot = DB::transaction(function () use ($examId, $snapshot, $computed) {
-                $lockedSnapshots = ExamResultSnapshot::where('exam_id', $examId)->lockForUpdate()->get();
+                $lockedSnapshots = ExamResultSnapshot::where('exam_id', $examId)
+                    ->lockForUpdate()
+                    ->get(['id', 'version', 'is_current']);
                 $maxVersion = (int) $lockedSnapshots->max('version');
                 $isLatestVersion = $snapshot->version >= $maxVersion;
 
@@ -517,6 +883,8 @@ class ExamResultSnapshotService
 
             return $finalSnapshot;
         } catch (Throwable $e) {
+            ExamResultSnapshotStudent::where('snapshot_id', $snapshot->id)->delete();
+
             $snapshot->update([
                 'status' => ExamResultSnapshot::STATUS_FAILED,
                 'is_current' => false,
@@ -525,6 +893,100 @@ class ExamResultSnapshotService
 
             throw $e;
         }
+    }
+
+    /**
+     * Bulk insert globally ranked student rows in driver-safe chunks without loading extra models.
+     */
+    private function persistStudentRankingRows(
+        int $snapshotId,
+        int $examId,
+        array $studentStandings,
+        array $schoolMetaById,
+    ): void {
+        ExamResultSnapshotStudent::where('snapshot_id', $snapshotId)->delete();
+
+        if (empty($studentStandings)) {
+            return;
+        }
+
+        // SQLite < 3.32 caps bound parameters at 999 (16 cols * 50 = 800); MySQL handles 500 * 16 = 8,000 easily
+        $chunkSize = DB::connection()->getDriverName() === 'sqlite' ? 50 : 500;
+        $batch = [];
+        $rowNum = 0;
+
+        foreach ($studentStandings as $student) {
+            $rowNum++;
+            $schoolId = (int) ($student['school_id'] ?? 0);
+            $schoolMeta = $schoolMetaById[$schoolId] ?? ['name' => '', 'slug' => null];
+
+            $rawPaperScores = [];
+            if (is_array($student['papers'] ?? null)) {
+                foreach ($student['papers'] as $paperId => $paperData) {
+                    $rawPaperScores[(string) $paperId] = (int) (is_array($paperData) ? ($paperData['score'] ?? 0) : $paperData);
+                }
+            }
+
+            $batch[] = [
+                'snapshot_id' => $snapshotId,
+                'exam_id' => $examId,
+                'row_num' => $rowNum,
+                'position' => (int) ($student['pos'] ?? $rowNum),
+                'student_id' => (int) ($student['id'] ?? 0),
+                'school_id' => $schoolId,
+                'admission_number' => (string) ($student['adm'] ?? ''),
+                'student_name' => (string) ($student['name'] ?? ''),
+                'school_name' => $schoolMeta['name'],
+                'school_slug' => $schoolMeta['slug'],
+                'stream_name' => ($student['stream'] ?? '') !== '' ? (string) $student['stream'] : null,
+                'gender' => isset($student['gender']) && $student['gender'] !== '' ? (string) $student['gender'] : null,
+                'paper_scores' => json_encode($rawPaperScores, JSON_THROW_ON_ERROR),
+                'raw_avg' => round((float) ($student['raw_avg'] ?? $student['avg'] ?? 0), 6),
+                'avg' => (int) ($student['avg'] ?? 0),
+                'grade' => $student['grade'] ?? null,
+                'points' => (int) ($student['points'] ?? 0),
+            ];
+
+            if (count($batch) >= $chunkSize) {
+                DB::table('exam_result_snapshot_students')->insert($batch);
+                $batch = [];
+            }
+        }
+
+        if (! empty($batch)) {
+            DB::table('exam_result_snapshot_students')->insert($batch);
+        }
+    }
+
+    private function buildStudentRankingMeta(ExamResultSnapshot $snapshot): array
+    {
+        $papers = [];
+        $rawPapers = is_array($snapshot->paper_performance) ? $snapshot->paper_performance : [];
+
+        foreach ($rawPapers as $paper) {
+            $papers[] = [
+                'id' => (int) ($paper['id'] ?? 0),
+                'name' => (string) ($paper['name'] ?? ''),
+                'code' => $paper['code'] ?? null,
+                'position' => (int) ($paper['position'] ?? 0),
+                'out_of' => (int) ($paper['out_of'] ?? 100),
+            ];
+        }
+
+        usort($papers, static fn (array $a, array $b) => $a['position'] <=> $b['position'] ?: $a['id'] <=> $b['id']);
+
+        $totalEligible = (int) $snapshot->total_students_count;
+
+        return [
+            'version' => (int) $snapshot->version,
+            'snapshot_id' => (int) $snapshot->id,
+            'computed_at' => $snapshot->computed_at?->toIso8601String(),
+            'computed_at_human' => $snapshot->computed_at?->diffForHumans(),
+            'total_eligible' => $totalEligible,
+            'per_page' => self::OVERALL_RANKING_PER_PAGE,
+            'last_page' => max(1, (int) ceil($totalEligible / self::OVERALL_RANKING_PER_PAGE)),
+            'papers' => $papers,
+        ];
     }
 
     public function toResultsPayload(ExamResultSnapshot $snapshot): array
@@ -566,6 +1028,17 @@ class ExamResultSnapshotService
             || ! array_key_exists('mean_points', $first);
     }
 
+    private function snapshotNeedsStudentRankingsUpgrade(ExamResultSnapshot $snapshot): bool
+    {
+        if ((int) $snapshot->total_students_count <= 0) {
+            return false;
+        }
+
+        return ! DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->exists();
+    }
+
     private function snapshotNeedsSchoolPerformanceUpgrade(ExamResultSnapshot $snapshot): bool
     {
         if ($this->snapshotNeedsRankingUpgrade($snapshot->exam ?? new Exam(), $snapshot)) {
@@ -575,6 +1048,16 @@ class ExamResultSnapshotService
         $schools = is_array($snapshot->school_rankings) ? $snapshot->school_rankings : [];
         if (! empty($schools) && (! is_array($schools[0]) || ! array_key_exists('paper_performance', $schools[0]))) {
             return true;
+        }
+
+        if ((int) $snapshot->total_students_count > 0) {
+            $hasMaterialized = DB::table('exam_result_snapshot_students')
+                ->where('snapshot_id', $snapshot->id)
+                ->exists();
+
+            if ($hasMaterialized) {
+                return false;
+            }
         }
 
         $standings = is_array($snapshot->student_standings) ? $snapshot->student_standings : [];
@@ -643,6 +1126,25 @@ class ExamResultSnapshotService
             $store->put($this->schoolPerformancePointerKey($examId), $keys, $expiresAt);
         } catch (Throwable $e) {
             Log::warning("School performance cache write failed for exam {$examId}: {$e->getMessage()}");
+        }
+    }
+
+    private function putStudentRankingCache(int $examId, string $cacheKey, array $payload): void
+    {
+        try {
+            $store = Cache::store($this->cacheStoreName());
+            $expiresAt = now()->addHours(self::CACHE_TTL_HOURS);
+
+            $keys = $store->get($this->studentRankingPointerKey($examId));
+            $keys = is_array($keys) ? $keys : [];
+            if (! in_array($cacheKey, $keys, true)) {
+                $keys[] = $cacheKey;
+            }
+
+            $store->put($cacheKey, $payload, $expiresAt);
+            $store->put($this->studentRankingPointerKey($examId), $keys, $expiresAt);
+        } catch (Throwable $e) {
+            Log::warning("Student ranking cache write failed for exam {$examId}: {$e->getMessage()}");
         }
     }
 }

@@ -614,7 +614,11 @@ class ExamResultSnapshotService
 
         try {
             $cachedMeta = Cache::store($this->cacheStoreName())->get($metaKey);
-            if (is_array($cachedMeta) && (int) ($cachedMeta['version'] ?? -1) === (int) $snapshot->version) {
+            if (
+                is_array($cachedMeta)
+                && (int) ($cachedMeta['version'] ?? -1) === (int) $snapshot->version
+                && is_array($cachedMeta['stream_analysis'] ?? null)
+            ) {
                 $meta = $cachedMeta;
             }
         } catch (Throwable $e) {
@@ -641,6 +645,7 @@ class ExamResultSnapshotService
             if (
                 $this->snapshotNeedsRankingUpgrade($exam, $fullSnapshot)
                 || $this->snapshotNeedsStudentRankingsUpgrade($fullSnapshot)
+                || $this->snapshotNeedsStreamAnalysisUpgrade($schoolId, $fullSnapshot)
             ) {
                 $upgraded = $this->build($exam->id, null, 'my_school_results_upgrade');
                 if ($upgraded && $upgraded->status === ExamResultSnapshot::STATUS_READY) {
@@ -808,6 +813,7 @@ class ExamResultSnapshotService
             'computed_at_human' => $meta['computed_at_human'],
             'overview' => $meta['overview'],
             'papers' => $meta['papers'],
+            'stream_analysis' => $meta['stream_analysis'] ?? ['grades' => [], 'streams' => [], 'overall' => ['entry' => 0, 'grades' => [], 'mean_score' => '0.0000', 'mean_grade' => null]],
             'filters' => $meta['filters'],
             'students' => $studentsPayload,
         ];
@@ -880,6 +886,85 @@ class ExamResultSnapshotService
             ->get(['grade', 'min_score', 'max_score', 'points']);
 
         $grades = $this->resultService->orderedGradeLabels($gradings);
+        $zeroGradeTemplate = array_fill_keys($grades, 0);
+
+        $rawStreams = is_array($schoolRow['streams'] ?? null) ? $schoolRow['streams'] : [];
+        $rankedStreams = [];
+        $unrankedStreams = [];
+        $overallGrades = $zeroGradeTemplate;
+
+        foreach ($rawStreams as $rawStream) {
+            $streamEntry = (int) ($rawStream['total_students'] ?? 0);
+            $streamHasEntries = $streamEntry > 0;
+            $streamMeanPoints = isset($rawStream['mean_points'])
+                ? (float) $rawStream['mean_points']
+                : (float) ($rawStream['mean_score'] ?? 0);
+
+            $streamGrades = $zeroGradeTemplate;
+            if (is_array($rawStream['grades'] ?? null)) {
+                foreach ($rawStream['grades'] as $gradeLabel => $gradeCount) {
+                    $intCount = (int) $gradeCount;
+                    $streamGrades[$gradeLabel] = $intCount;
+                    $overallGrades[$gradeLabel] = ($overallGrades[$gradeLabel] ?? 0) + $intCount;
+                }
+            }
+
+            $normalizedStream = [
+                'stream_id' => (int) ($rawStream['stream_id'] ?? 0),
+                'name' => (string) ($rawStream['name'] ?? 'Stream'),
+                'has_entries' => $streamHasEntries,
+                'entry' => $streamEntry,
+                'grades' => $streamGrades,
+                'mean_points' => $streamMeanPoints,
+                'mean_score' => number_format((float) ($rawStream['mean_score'] ?? $streamMeanPoints), 4, '.', ''),
+                'mean_grade' => $streamHasEntries ? ($rawStream['mean_grade'] ?? null) : null,
+            ];
+
+            if ($streamHasEntries) {
+                $rankedStreams[] = $normalizedStream;
+            } else {
+                $normalizedStream['position'] = null;
+                $unrankedStreams[] = $normalizedStream;
+            }
+        }
+
+        // Order strictly by full-precision mean_points descending (competition ranking, matching School Ranking)
+        usort($rankedStreams, static function (array $a, array $b): int {
+            return $b['mean_points'] <=> $a['mean_points']
+                ?: $b['entry'] <=> $a['entry']
+                ?: strcmp($a['name'], $b['name']);
+        });
+
+        $prevStreamMeanPoints = null;
+        $streamRank = 0;
+        foreach ($rankedStreams as $idx => &$sRow) {
+            if ($prevStreamMeanPoints === null || abs($sRow['mean_points'] - $prevStreamMeanPoints) > 1e-12) {
+                $streamRank = $idx + 1;
+                $prevStreamMeanPoints = $sRow['mean_points'];
+            }
+            $sRow['position'] = $streamRank;
+        }
+        unset($sRow);
+
+        usort($unrankedStreams, static fn (array $a, array $b) => strcmp($a['name'], $b['name']));
+
+        // Fallback to school's snapshot grade counts if streams array is empty (keeps reconciliation exact)
+        if (empty($rawStreams) && is_array($schoolRow['grades'] ?? null)) {
+            foreach ($schoolRow['grades'] as $gradeLabel => $gradeCount) {
+                $overallGrades[$gradeLabel] = (int) $gradeCount;
+            }
+        }
+
+        $streamAnalysis = [
+            'grades' => $grades,
+            'streams' => array_merge($rankedStreams, $unrankedStreams),
+            'overall' => [
+                'entry' => $entry,
+                'grades' => $overallGrades,
+                'mean_score' => $overview['mean_score'],
+                'mean_grade' => $overview['mean_grade'],
+            ],
+        ];
 
         return [
             'version' => (int) $snapshot->version,
@@ -888,6 +973,7 @@ class ExamResultSnapshotService
             'computed_at_human' => $snapshot->computed_at?->diffForHumans(),
             'overview' => $overview,
             'papers' => $papers,
+            'stream_analysis' => $streamAnalysis,
             'filters' => [
                 'streams' => $streams,
                 'grades' => $grades,
@@ -1536,6 +1622,39 @@ class ExamResultSnapshotService
         return ! DB::table('exam_result_snapshot_students')
             ->where('snapshot_id', $snapshot->id)
             ->exists();
+    }
+
+    private function snapshotNeedsStreamAnalysisUpgrade(int $schoolId, ExamResultSnapshot $snapshot): bool
+    {
+        $schools = is_array($snapshot->school_rankings) ? $snapshot->school_rankings : [];
+        $schoolRow = null;
+
+        foreach ($schools as $row) {
+            if ((int) ($row['school_id'] ?? 0) === $schoolId) {
+                $schoolRow = $row;
+                break;
+            }
+        }
+
+        if ($schoolRow === null) {
+            return false;
+        }
+
+        $streams = $schoolRow['streams'] ?? null;
+        if (! is_array($streams)) {
+            return true;
+        }
+
+        if (empty($streams)) {
+            return (int) ($schoolRow['total_students'] ?? 0) > 0;
+        }
+
+        $first = $streams[0];
+
+        return ! is_array($first)
+            || ! array_key_exists('grades', $first)
+            || ! array_key_exists('mean_points', $first)
+            || ! array_key_exists('position', $first);
     }
 
     private function snapshotNeedsSchoolPerformanceUpgrade(ExamResultSnapshot $snapshot): bool

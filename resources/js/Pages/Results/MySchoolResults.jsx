@@ -10,6 +10,8 @@ import {
     ChevronsLeft,
     ChevronsRight,
     CircleAlert,
+    Columns3,
+    LayoutList,
     Loader2,
     RotateCcw,
     Search,
@@ -32,6 +34,386 @@ function SortIcon({ active, direction }) {
         <ArrowUp className="size-3 shrink-0 text-primary" />
     ) : (
         <ArrowDown className="size-3 shrink-0 text-primary" />
+    );
+}
+
+function StreamAnalysisSection({ streamAnalysis }) {
+    // Default to Compact View; toggling never reloads or calls the backend.
+    const [showDetailed, setShowDetailed] = useState(false);
+    const [canScrollLeft, setCanScrollLeft] = useState(false);
+    const [canScrollRight, setCanScrollRight] = useState(false);
+    const scrollRef = useRef(null);
+
+    const gradeColumns = useMemo(
+        () => streamAnalysis?.grades ?? [],
+        [streamAnalysis?.grades]
+    );
+    const streams = useMemo(
+        () => streamAnalysis?.streams ?? [],
+        [streamAnalysis?.streams]
+    );
+    const overall = streamAnalysis?.overall ?? {
+        entry: 0,
+        grades: {},
+        mean_score: '0.0000',
+        mean_grade: null,
+    };
+
+    const hasGrades = gradeColumns.length > 0;
+    const isDetailed = showDetailed && hasGrades;
+
+    const updateScrollButtons = useCallback(() => {
+        const el = scrollRef.current;
+        if (!el) {
+            setCanScrollLeft(false);
+            setCanScrollRight(false);
+            return;
+        }
+        setCanScrollLeft(el.scrollLeft > 2);
+        setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    }, []);
+
+    useEffect(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+
+        updateScrollButtons();
+        el.addEventListener('scroll', updateScrollButtons, { passive: true });
+        window.addEventListener('resize', updateScrollButtons);
+
+        let resizeObserver;
+        if (typeof ResizeObserver !== 'undefined') {
+            resizeObserver = new ResizeObserver(updateScrollButtons);
+            resizeObserver.observe(el);
+        }
+
+        return () => {
+            el.removeEventListener('scroll', updateScrollButtons);
+            window.removeEventListener('resize', updateScrollButtons);
+            resizeObserver?.disconnect();
+        };
+    }, [updateScrollButtons, isDetailed, streams.length, gradeColumns.length]);
+
+    const scrollTable = (direction) => {
+        scrollRef.current?.scrollBy({
+            left: direction === 'left' ? -260 : 260,
+            behavior: 'smooth',
+        });
+    };
+
+    const colSpan = 4 + (isDetailed ? gradeColumns.length : 0);
+
+    return (
+        <section className="rounded-lg border bg-card text-card-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
+                <h2 className="text-xs font-bold tracking-wider text-foreground uppercase sm:text-sm">
+                    Stream Analysis
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* Compact / Detailed Toggle */}
+                    <div
+                        role="group"
+                        aria-label="Stream analysis view mode"
+                        className="inline-flex rounded-md border bg-muted p-0.5"
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setShowDetailed(false)}
+                            aria-pressed={!isDetailed}
+                            className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors ${
+                                !isDetailed
+                                    ? 'bg-card text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            <LayoutList className="size-3" />
+                            Compact View
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowDetailed(true)}
+                            disabled={!hasGrades}
+                            aria-pressed={isDetailed}
+                            className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                                isDetailed
+                                    ? 'bg-card text-foreground shadow-xs'
+                                    : 'text-muted-foreground hover:text-foreground'
+                            }`}
+                        >
+                            <Columns3 className="size-3" />
+                            Detailed View
+                        </button>
+                    </div>
+
+                    {(canScrollLeft || canScrollRight) && (
+                        <div className="inline-flex items-center gap-1">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                onClick={() => scrollTable('left')}
+                                disabled={!canScrollLeft}
+                                aria-label="Scroll stream analysis left"
+                                className="size-7 shrink-0"
+                            >
+                                <ChevronLeft className="size-3.5" />
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="icon"
+                                onClick={() => scrollTable('right')}
+                                disabled={!canScrollRight}
+                                aria-label="Scroll stream analysis right"
+                                className="size-7 shrink-0"
+                            >
+                                <ChevronRight className="size-3.5" />
+                            </Button>
+                        </div>
+                    )}
+                </div>
+            </div>
+
+            <div
+                ref={scrollRef}
+                className="max-h-[60vh] overflow-auto scroll-smooth"
+            >
+                <table className="w-full border-collapse text-xs">
+                    <thead className="sticky top-0 z-20">
+                        <tr className="border-b-2 border-border bg-muted text-foreground">
+                            <th
+                                className={`bg-muted px-3 py-2 text-left text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4 ${
+                                    isDetailed
+                                        ? 'sticky left-0 z-30 min-w-32 max-w-44 border-r border-border'
+                                        : 'min-w-36'
+                                }`}
+                            >
+                                Stream
+                            </th>
+
+                            {isDetailed ? (
+                                <>
+                                    {gradeColumns.map((grade) => (
+                                        <th
+                                            key={grade}
+                                            className="min-w-12 bg-muted px-2 py-2 text-right text-[11px] font-bold whitespace-nowrap"
+                                        >
+                                            {grade}
+                                        </th>
+                                    ))}
+                                    <th className="min-w-16 border-l border-border bg-muted px-2.5 py-2 text-right text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-3">
+                                        Entry
+                                    </th>
+                                    <th className="min-w-22 bg-muted px-2.5 py-2 text-right text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-3">
+                                        Mean Score
+                                    </th>
+                                    <th className="min-w-20 bg-muted px-2.5 py-2 text-center text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-3">
+                                        Mean Grade
+                                    </th>
+                                </>
+                            ) : (
+                                <>
+                                    <th className="min-w-16 bg-muted px-3 py-2 text-right text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
+                                        Entry
+                                    </th>
+                                    <th className="min-w-20 bg-muted px-3 py-2 text-center text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
+                                        Mean Grade
+                                    </th>
+                                    <th className="min-w-24 bg-muted px-3 py-2 text-right text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
+                                        Mean Score
+                                    </th>
+                                </>
+                            )}
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {streams.length === 0 ? (
+                            <tr>
+                                <td
+                                    colSpan={colSpan}
+                                    className="px-4 py-8 text-center text-muted-foreground"
+                                >
+                                    No streams found for your school in this examination.
+                                </td>
+                            </tr>
+                        ) : (
+                            streams.map((stream) => {
+                                const isTop = stream.has_entries && stream.position === 1;
+                                const rowBg = isTop
+                                    ? 'bg-green-50 dark:bg-green-950'
+                                    : 'bg-card';
+                                const hoverBg = isTop
+                                    ? 'hover:bg-green-100/70 dark:hover:bg-green-900/50'
+                                    : 'hover:bg-muted/50';
+                                const stickyBg = isTop
+                                    ? 'bg-green-50 group-hover:bg-green-100 dark:bg-green-950 dark:group-hover:bg-green-900'
+                                    : 'bg-card group-hover:bg-muted';
+
+                                return (
+                                    <tr
+                                        key={stream.stream_id || stream.name}
+                                        className={`group border-b border-border/70 transition-colors last:border-0 ${rowBg} ${hoverBg}`}
+                                    >
+                                        <td
+                                            className={`px-3 py-1.5 font-medium whitespace-nowrap transition-colors sm:px-4 ${
+                                                isDetailed
+                                                    ? `sticky left-0 z-10 min-w-32 max-w-44 truncate border-r border-border/70 ${stickyBg}`
+                                                    : ''
+                                            } ${
+                                                isTop
+                                                    ? 'text-green-800 dark:text-green-200'
+                                                    : stream.has_entries
+                                                      ? 'text-foreground'
+                                                      : 'text-muted-foreground'
+                                            }`}
+                                            title={stream.position ? `${stream.name} (Rank #${stream.position})` : stream.name}
+                                        >
+                                            <span className="inline-flex items-center gap-1.5">
+                                                {isTop && <Trophy className="size-3 shrink-0 text-green-700 dark:text-green-300" />}
+                                                <span>{stream.name}</span>
+                                            </span>
+                                        </td>
+
+                                        {isDetailed ? (
+                                            <>
+                                                {gradeColumns.map((grade) => {
+                                                    const count = Number(stream.grades?.[grade] ?? 0);
+                                                    return (
+                                                        <td
+                                                            key={grade}
+                                                            className={`px-2 py-1.5 text-right tabular-nums whitespace-nowrap ${
+                                                                count > 0
+                                                                    ? 'text-foreground'
+                                                                    : 'text-muted-foreground/60'
+                                                            }`}
+                                                        >
+                                                            {formatNumber(count)}
+                                                        </td>
+                                                    );
+                                                })}
+                                                <td className="border-l border-border/70 px-2.5 py-1.5 text-right font-medium tabular-nums whitespace-nowrap text-foreground sm:px-3">
+                                                    {formatNumber(stream.entry)}
+                                                </td>
+                                                <td
+                                                    className={`px-2.5 py-1.5 text-right font-semibold tabular-nums whitespace-nowrap sm:px-3 ${
+                                                        isTop
+                                                            ? 'text-green-800 dark:text-green-200'
+                                                            : stream.has_entries
+                                                              ? 'text-foreground'
+                                                              : 'text-muted-foreground'
+                                                    }`}
+                                                >
+                                                    {stream.mean_score}
+                                                </td>
+                                                <td className="px-2.5 py-1.5 text-center whitespace-nowrap sm:px-3">
+                                                    {stream.mean_grade ? (
+                                                        <span className="inline-flex rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                                                            {stream.mean_grade}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">—</span>
+                                                    )}
+                                                </td>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <td className="px-3 py-1.5 text-right font-medium tabular-nums whitespace-nowrap text-foreground sm:px-4">
+                                                    {formatNumber(stream.entry)}
+                                                </td>
+                                                <td className="px-3 py-1.5 text-center whitespace-nowrap sm:px-4">
+                                                    {stream.mean_grade ? (
+                                                        <span className="inline-flex rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                                                            {stream.mean_grade}
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">—</span>
+                                                    )}
+                                                </td>
+                                                <td
+                                                    className={`px-3 py-1.5 text-right font-semibold tabular-nums whitespace-nowrap sm:px-4 ${
+                                                        isTop
+                                                            ? 'text-green-800 dark:text-green-200'
+                                                            : stream.has_entries
+                                                              ? 'text-foreground'
+                                                              : 'text-muted-foreground'
+                                                    }`}
+                                                >
+                                                    {stream.mean_score}
+                                                </td>
+                                            </>
+                                        )}
+                                    </tr>
+                                );
+                            })
+                        )}
+                    </tbody>
+
+                    {streams.length > 0 && (
+                        <tfoot>
+                            <tr className="border-t-2 border-border bg-muted font-semibold text-foreground">
+                                <td
+                                    className={`bg-muted px-3 py-2 text-left uppercase tracking-wide sm:px-4 ${
+                                        isDetailed
+                                            ? 'sticky left-0 z-10 min-w-32 max-w-44 border-r border-border'
+                                            : ''
+                                    }`}
+                                >
+                                    OVERALL
+                                </td>
+
+                                {isDetailed ? (
+                                    <>
+                                        {gradeColumns.map((grade) => (
+                                            <td
+                                                key={grade}
+                                                className="px-2 py-2 text-right tabular-nums whitespace-nowrap"
+                                            >
+                                                {formatNumber(overall.grades?.[grade] ?? 0)}
+                                            </td>
+                                        ))}
+                                        <td className="border-l border-border px-2.5 py-2 text-right tabular-nums whitespace-nowrap sm:px-3">
+                                            {formatNumber(overall.entry)}
+                                        </td>
+                                        <td className="px-2.5 py-2 text-right tabular-nums whitespace-nowrap sm:px-3">
+                                            {overall.mean_score}
+                                        </td>
+                                        <td className="px-2.5 py-2 text-center whitespace-nowrap sm:px-3">
+                                            {overall.mean_grade ? (
+                                                <span className="inline-flex rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                                    {overall.mean_grade}
+                                                </span>
+                                            ) : (
+                                                '—'
+                                            )}
+                                        </td>
+                                    </>
+                                ) : (
+                                    <>
+                                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap sm:px-4">
+                                            {formatNumber(overall.entry)}
+                                        </td>
+                                        <td className="px-3 py-2 text-center whitespace-nowrap sm:px-4">
+                                            {overall.mean_grade ? (
+                                                <span className="inline-flex rounded bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                                    {overall.mean_grade}
+                                                </span>
+                                            ) : (
+                                                '—'
+                                            )}
+                                        </td>
+                                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap sm:px-4">
+                                            {overall.mean_score}
+                                        </td>
+                                    </>
+                                )}
+                            </tr>
+                        </tfoot>
+                    )}
+                </table>
+            </div>
+        </section>
     );
 }
 
@@ -929,6 +1311,9 @@ export default function MySchoolResults({
                                 </div>
                             )}
                         </section>
+
+                        {/* Stream Analysis Section (Final Section) */}
+                        <StreamAnalysisSection streamAnalysis={results?.stream_analysis} />
                     </>
                 )}
             </div>

@@ -527,4 +527,152 @@ class MySchoolResultsTest extends TestCase
             ->assertJsonPath('results.students.data.0.adm', 'A101')
             ->assertJsonPath('results.students.data.0.position', 2);
     }
+
+    public function test_stream_analysis_ranks_streams_reconciles_with_school_ranking_and_includes_empty_stream(): void
+    {
+        // Add an empty stream belonging to Alpha High (0 eligible students)
+        Stream::create(['school_id' => $this->alpha->id, 'form_id' => $this->form->id, 'name' => 'South', 'slug' => 'south']);
+        // Rebuild snapshot so South stream is captured
+        app(ExamResultSnapshotService::class)->build($this->exam->id, null, 'add_empty_stream');
+
+        $res = $this->actingAs($this->alphaTeacher)->get($this->mySchoolUrl());
+        $res->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Results/MySchoolResults')
+            ->where('results.stream_analysis.grades', ['A', 'A-', 'B+', 'B', 'C', 'E'])
+            // Alpha has 3 streams: East (Pos 1), West (Pos 2), South (0 entries, unranked at bottom)
+            // Beta's North stream MUST NOT appear!
+            ->has('results.stream_analysis.streams', 3)
+            // East: Alice (A=12) + Carol (B+=10) => 22 / 2 = 11.0000 (A-)
+            ->where('results.stream_analysis.streams.0.name', 'East')
+            ->where('results.stream_analysis.streams.0.position', 1)
+            ->where('results.stream_analysis.streams.0.has_entries', true)
+            ->where('results.stream_analysis.streams.0.entry', 2)
+            ->where('results.stream_analysis.streams.0.mean_score', '11.0000')
+            ->where('results.stream_analysis.streams.0.mean_grade', 'A-')
+            ->where('results.stream_analysis.streams.0.grades', ['A' => 1, 'A-' => 0, 'B+' => 1, 'B' => 0, 'C' => 0, 'E' => 0])
+            // West: Brian (A-=11) + Daniel (C=6) => 17 / 2 = 8.5000 (B)
+            ->where('results.stream_analysis.streams.1.name', 'West')
+            ->where('results.stream_analysis.streams.1.position', 2)
+            ->where('results.stream_analysis.streams.1.has_entries', true)
+            ->where('results.stream_analysis.streams.1.entry', 2)
+            ->where('results.stream_analysis.streams.1.mean_score', '8.5000')
+            ->where('results.stream_analysis.streams.1.mean_grade', 'B')
+            ->where('results.stream_analysis.streams.1.grades', ['A' => 0, 'A-' => 1, 'B+' => 0, 'B' => 0, 'C' => 1, 'E' => 0])
+            // South: 0 entries -> unranked at bottom with zero grades
+            ->where('results.stream_analysis.streams.2.name', 'South')
+            ->where('results.stream_analysis.streams.2.position', null)
+            ->where('results.stream_analysis.streams.2.has_entries', false)
+            ->where('results.stream_analysis.streams.2.entry', 0)
+            ->where('results.stream_analysis.streams.2.mean_score', '0.0000')
+            ->where('results.stream_analysis.streams.2.mean_grade', null)
+            ->where('results.stream_analysis.streams.2.grades', ['A' => 0, 'A-' => 0, 'B+' => 0, 'B' => 0, 'C' => 0, 'E' => 0])
+        );
+
+        $streamAnalysis = $res->viewData('page')['props']['results']['stream_analysis'];
+
+        // Cross-check directly against School Ranking's Alpha High row
+        $schoolRankingRow = collect(
+            $this->actingAs($this->alphaAdmin)
+                ->getJson("/exams/{$this->exam->id}/{$this->exam->slug}/results/schools/data")
+                ->json('ranking.schools')
+        )->firstWhere('school_id', $this->alpha->id);
+
+        // Sum of stream entries === school entry
+        $sumEntries = array_sum(array_column($streamAnalysis['streams'], 'entry'));
+        $this->assertSame($schoolRankingRow['entry'], $sumEntries);
+        $this->assertSame($schoolRankingRow['entry'], $streamAnalysis['overall']['entry']);
+
+        // Sum of each grade column across streams === school's grade distribution
+        foreach ($streamAnalysis['grades'] as $grade) {
+            $gradeSum = array_sum(array_map(fn ($s) => (int) ($s['grades'][$grade] ?? 0), $streamAnalysis['streams']));
+            $this->assertSame((int) $schoolRankingRow['grades'][$grade], $gradeSum);
+            $this->assertSame($gradeSum, (int) $streamAnalysis['overall']['grades'][$grade]);
+        }
+
+        // Weighted aggregate of stream full-precision mean_points === school's overall mean
+        $weightedPoints = 0.0;
+        foreach ($streamAnalysis['streams'] as $stream) {
+            $weightedPoints += ((float) $stream['mean_points']) * (int) $stream['entry'];
+        }
+        $reconciledMean = number_format($weightedPoints / $sumEntries, 4, '.', '');
+        $this->assertSame($schoolRankingRow['mean_score'], $reconciledMean);
+        $this->assertSame($schoolRankingRow['mean_score'], $streamAnalysis['overall']['mean_score']);
+        $this->assertSame($schoolRankingRow['mean_grade'], $streamAnalysis['overall']['mean_grade']);
+
+        // Beta's North stream must never appear in Alpha's analysis
+        $this->assertNotContains('North', array_column($streamAnalysis['streams'], 'name'));
+    }
+
+    public function test_stream_analysis_legacy_snapshot_upgrades_and_invalidates_on_mark_change(): void
+    {
+        $service = app(ExamResultSnapshotService::class);
+        $snapshot = $service->getActiveSnapshot($this->exam);
+
+        // Simulate legacy snapshot missing 'grades' & 'position' inside school_rankings[].streams
+        $legacySchools = $snapshot->school_rankings;
+        foreach ($legacySchools as &$sRow) {
+            if (is_array($sRow['streams'] ?? null)) {
+                foreach ($sRow['streams'] as &$stRow) {
+                    unset($stRow['grades'], $stRow['position'], $stRow['mean_points']);
+                }
+            }
+        }
+        unset($sRow, $stRow);
+
+        ExamResultSnapshot::whereKey($snapshot->id)->update(['school_rankings' => $legacySchools]);
+        Cache::store(config('cache.default'))->flush();
+
+        // Visiting My School Results auto-upgrades snapshot and populates stream grades & positions
+        $upgraded = $this->actingAs($this->alphaTeacher)->getJson("{$this->mySchoolUrl()}/data");
+        $upgraded->assertOk()
+            ->assertJsonPath('results.stream_analysis.streams.0.name', 'East')
+            ->assertJsonPath('results.stream_analysis.streams.0.position', 1)
+            ->assertJsonPath('results.stream_analysis.streams.0.grades.A', 1);
+
+        $this->assertGreaterThan($snapshot->version, $upgraded->json('results.version'));
+        $oldMetaKey = $service->mySchoolMetaCacheKey($this->exam, $this->alpha->id, $upgraded->json('results.version'));
+        $this->assertTrue(Cache::store(config('cache.default'))->has($oldMetaKey));
+
+        // Completing A999 (East, 99/99 -> A=12) updates East entry from 2 to 3 and invalidates cache
+        $inc = Student::where('admission_number', 'A999')->firstOrFail();
+        Mark::create([
+            'exam_id' => $this->exam->id,
+            'exam_paper_id' => $this->paper2->id,
+            'student_id' => $inc->id,
+            'score' => 99,
+        ]);
+
+        $this->assertFalse(Cache::store(config('cache.default'))->has($oldMetaKey));
+
+        $afterUpdate = $this->actingAs($this->alphaTeacher)->getJson("{$this->mySchoolUrl()}/data");
+        $afterUpdate->assertOk()
+            ->assertJsonPath('results.stream_analysis.streams.0.name', 'East')
+            ->assertJsonPath('results.stream_analysis.streams.0.entry', 3)
+            ->assertJsonPath('results.stream_analysis.streams.0.grades.A', 2)
+            ->assertJsonPath('results.stream_analysis.streams.0.mean_score', '11.3333');
+    }
+
+    public function test_stale_cached_my_school_meta_without_stream_analysis_refreshes_automatically(): void
+    {
+        $service = app(ExamResultSnapshotService::class);
+        $snapshot = $service->getActiveSnapshotMeta($this->exam);
+        $metaKey = $service->mySchoolMetaCacheKey($this->exam, $this->alpha->id, $snapshot->version);
+
+        // Simulate a pre-deploy Redis entry missing the 'stream_analysis' key
+        Cache::store(config('cache.default'))->put($metaKey, [
+            'version' => (int) $snapshot->version,
+            'snapshot_id' => (int) $snapshot->id,
+            'computed_at' => $snapshot->computed_at?->toIso8601String(),
+            'computed_at_human' => 'just now',
+            'overview' => ['school_id' => $this->alpha->id, 'entry' => 4, 'mean_score' => '9.7500', 'mean_grade' => 'B+'],
+            'papers' => [],
+            'filters' => ['streams' => ['East', 'West'], 'grades' => ['A', 'A-', 'B+', 'B', 'C', 'E'], 'genders' => []],
+        ], now()->addHour());
+
+        $res = $this->actingAs($this->alphaTeacher)->getJson("{$this->mySchoolUrl()}/data");
+        $res->assertOk()
+            ->assertJsonPath('results.stream_analysis.streams.0.name', 'East')
+            ->assertJsonPath('results.stream_analysis.streams.1.name', 'West')
+            ->assertJsonPath('results.overview.entry', 4);
+    }
 }

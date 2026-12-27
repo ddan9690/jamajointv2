@@ -73,10 +73,13 @@ class ExamResultService
             return (int) $band->min_score >= 40;
         };
 
-        $streamsMap = Stream::whereIn('school_id', $schoolIds)
+        $schoolStreams = Stream::whereIn('school_id', $schoolIds)
             ->where('form_id', $exam->form_id)
-            ->pluck('name', 'id')
-            ->all();
+            ->orderBy('name')
+            ->get(['id', 'school_id', 'name']);
+
+        $streamsMap = $schoolStreams->pluck('name', 'id')->all();
+        $streamsBySchool = $schoolStreams->groupBy('school_id');
 
         $overallGrades = $zeroGradeTemplate;
         $totalStudents = 0;
@@ -101,6 +104,16 @@ class ExamResultService
                 ];
             }
 
+            $initialStreams = [];
+            foreach ($streamsBySchool->get($school->id, collect()) as $schoolStream) {
+                $initialStreams[$schoolStream->id] = [
+                    'stream_id' => $schoolStream->id,
+                    'total' => 0,
+                    'passed' => 0,
+                    'grades' => $zeroGradeTemplate,
+                ];
+            }
+
             $schoolStats[$school->id] = [
                 'school_id' => $school->id,
                 'name' => $school->name,
@@ -113,7 +126,7 @@ class ExamResultService
                 'passed' => 0,
                 'grades' => $zeroGradeTemplate,
                 'papers' => $schoolPapers,
-                'streams' => [],
+                'streams' => $initialStreams,
             ];
         }
 
@@ -263,7 +276,7 @@ class ExamResultService
                                 'stream_id' => $stId,
                                 'total' => 0,
                                 'passed' => 0,
-                                'grades' => [],
+                                'grades' => $zeroGradeTemplate,
                             ];
                         }
                         $schoolStats[$sid]['streams'][$stId]['total']++;
@@ -337,21 +350,56 @@ class ExamResultService
             $hasEntries = $sStat['total'] > 0;
             $schoolSummary = $this->summarizeGroup($sStat['grades'], $sStat['total'], $gradePoints, $gradings);
 
-            $streamsList = [];
+            $rankedStreams = [];
+            $unrankedStreams = [];
             foreach ($sStat['streams'] as $stStat) {
-                $stSummary = $this->summarizeGroup($stStat['grades'], $stStat['total'], $gradePoints, $gradings);
-                $streamsList[] = [
+                $stHasEntries = $stStat['total'] > 0;
+                $stGrades = $zeroGradeTemplate;
+                foreach ($stStat['grades'] as $stGrade => $stCount) {
+                    $stGrades[$stGrade] = (int) $stCount;
+                }
+                $stSummary = $this->summarizeGroup($stGrades, $stStat['total'], $gradePoints, $gradings);
+
+                $stEntry = [
                     'stream_id' => $stStat['stream_id'],
                     'name' => $streamsMap[$stStat['stream_id']] ?? 'Stream',
+                    'has_entries' => $stHasEntries,
                     'total_students' => $stStat['total'],
+                    'grades' => $stGrades,
                     'mean_points' => $stSummary['mean_points'],
                     'mean_score' => $stSummary['mean_score'],
-                    'mean_grade' => $stSummary['mean_grade'],
-                    'pass_percentage' => $stStat['total'] > 0 ? round(($stStat['passed'] / $stStat['total']) * 100, 2) : 0.0,
+                    'mean_grade' => $stHasEntries ? $stSummary['mean_grade'] : null,
+                    'pass_percentage' => $stHasEntries ? round(($stStat['passed'] / $stStat['total']) * 100, 2) : 0.0,
                 ];
+
+                if ($stHasEntries) {
+                    $rankedStreams[] = $stEntry;
+                } else {
+                    $stEntry['position'] = null;
+                    $unrankedStreams[] = $stEntry;
+                }
             }
 
-            usort($streamsList, static fn ($a, $b) => $b['mean_points'] <=> $a['mean_points']);
+            // Rank streams by full-precision mean_points descending (competition ranking, matching School Ranking)
+            usort($rankedStreams, static function (array $a, array $b): int {
+                return $b['mean_points'] <=> $a['mean_points']
+                    ?: $b['total_students'] <=> $a['total_students']
+                    ?: strcmp($a['name'], $b['name']);
+            });
+
+            $prevStreamMeanPoints = null;
+            $streamRank = 0;
+            foreach ($rankedStreams as $stIndex => &$stRow) {
+                if ($prevStreamMeanPoints === null || abs($stRow['mean_points'] - $prevStreamMeanPoints) > 1e-12) {
+                    $streamRank = $stIndex + 1;
+                    $prevStreamMeanPoints = $stRow['mean_points'];
+                }
+                $stRow['position'] = $streamRank;
+            }
+            unset($stRow);
+
+            usort($unrankedStreams, static fn (array $a, array $b) => strcmp($a['name'], $b['name']));
+            $streamsList = array_merge($rankedStreams, $unrankedStreams);
 
             $schoolPaperPerformance = [];
             foreach ($sStat['papers'] as $spStat) {
@@ -520,7 +568,7 @@ class ExamResultService
         return $lookup;
     }
 
-    private function summarizeGroup(array $gradeCounts, int $total, array $gradePoints, Collection $gradings): array
+    public function summarizeGroup(array $gradeCounts, int $total, array $gradePoints, Collection $gradings): array
     {
         if ($total <= 0) {
             return [

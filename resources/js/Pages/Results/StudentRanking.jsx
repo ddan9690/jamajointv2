@@ -552,7 +552,7 @@ export default function StudentRanking({
                                 <span className="tabular-nums">
                                     {formatNumber(meta.total)}
                                 </span>{' '}
-                                eligible student(s)
+                                student(s)
                             </span>
 
                             <div className="inline-flex flex-wrap items-center gap-1">

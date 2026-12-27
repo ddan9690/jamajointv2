@@ -74,7 +74,7 @@
             </div>
 
             <div class="rounded-lg border bg-card p-4 text-card-foreground">
-                <div class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Total Eligible Students</div>
+                <div class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Students</div>
                 <div class="mt-2 text-2xl font-semibold">{{ number_format($results['total_students_count']) }}</div>
                 <div class="mt-1 text-xs text-muted-foreground">
                     Male: <span class="font-medium text-foreground">{{ number_format($results['male_students_count']) }}</span>
@@ -137,31 +137,22 @@
         <div class="rounded-lg border bg-card text-card-foreground">
             <div class="border-b px-4 py-3">
                 <h2 class="font-semibold">Overall Paper Performance</h2>
-                <p class="text-xs text-muted-foreground">
-                    Mean score (4 decimal places) and mean grade across eligible students for each exam paper.
-                </p>
             </div>
 
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead>
                         <tr class="border-b text-left text-muted-foreground">
-                            <th class="w-12 px-4 py-2.5 font-medium">#</th>
                             <th class="px-4 py-2.5 font-medium">Paper</th>
-                            <th class="px-4 py-2.5 font-medium">Code</th>
-                            <th class="px-4 py-2.5 font-medium">Out Of</th>
-                            <th class="px-4 py-2.5 font-medium">Eligible Students</th>
-                            <th class="px-4 py-2.5 font-medium">Mean Score</th>
-                            <th class="px-4 py-2.5 font-medium">Mean Grade</th>
+                            <th class="px-4 py-2.5 font-medium">Entry</th>
+                            <th class="px-4 py-2.5 font-medium">Mean</th>
+                            <th class="px-4 py-2.5 font-medium">Grade</th>
                         </tr>
                     </thead>
                     <tbody>
                         @forelse($results['paper_performance'] as $index => $paper)
                             <tr class="border-b last:border-0 hover:bg-muted/30">
-                                <td class="px-4 py-2.5">{{ $index + 1 }}</td>
                                 <td class="whitespace-nowrap px-4 py-2.5 font-medium">{{ $paper['name'] }}</td>
-                                <td class="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{{ $paper['code'] ?: '-' }}</td>
-                                <td class="whitespace-nowrap px-4 py-2.5">{{ $paper['out_of'] }}</td>
                                 <td class="whitespace-nowrap px-4 py-2.5">{{ number_format($paper['eligible_students_count'] ?? 0) }}</td>
                                 <td class="whitespace-nowrap px-4 py-2.5 font-medium">{{ $paper['mean_score'] ?? '0.0000' }}</td>
                                 <td class="whitespace-nowrap px-4 py-2.5">
@@ -172,7 +163,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="px-4 py-8 text-center text-muted-foreground">
+                                <td colspan="4" class="px-4 py-8 text-center text-muted-foreground">
                                     No paper performance data available yet.
                                 </td>
                             </tr>
@@ -193,4 +184,3 @@
     </script>
 </body>
 </html>
-

@@ -754,7 +754,7 @@ export default function MySchoolResults({
                         <div className="grid grid-cols-3 gap-2 sm:gap-3">
                             <div className="rounded-lg border bg-card px-2.5 py-2 text-card-foreground sm:px-3.5 sm:py-2.5">
                                 <p className="truncate text-[10px] font-medium tracking-wide text-muted-foreground uppercase sm:text-xs">
-                                    Students Who Sat
+                                    Students
                                 </p>
                                 <p className="mt-0.5 text-base font-bold leading-tight text-foreground tabular-nums sm:text-xl">
                                     {formatNumber(overview.entry)}
@@ -807,10 +807,10 @@ export default function MySchoolResults({
                                                 Entry
                                             </th>
                                             <th className="px-3 py-2 text-right text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
-                                                Mean Score
+                                                Mean
                                             </th>
                                             <th className="px-3 py-2 text-center text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
-                                                Mean Grade
+                                                Grade
                                             </th>
                                         </tr>
                                     </thead>
@@ -1064,10 +1064,10 @@ export default function MySchoolResults({
                                             </th>
 
                                             <th className="min-w-20 bg-muted px-2 py-2 text-left text-[11px] font-bold tracking-wide uppercase whitespace-nowrap">
-                                                Stream
+                                                Strm
                                             </th>
                                             <th className="min-w-14 bg-muted px-2 py-2 text-center text-[11px] font-bold tracking-wide uppercase whitespace-nowrap">
-                                                Gender
+                                                Gnd
                                             </th>
 
                                             {papers.map((paper) => (
@@ -1086,7 +1086,7 @@ export default function MySchoolResults({
                                                     onClick={() => handleSort('avg')}
                                                     className="ml-auto inline-flex items-center gap-1 font-bold tracking-wide uppercase hover:text-primary"
                                                 >
-                                                    Average
+                                                    Avrg
                                                     <SortIcon
                                                         active={sortField === 'avg'}
                                                         direction={sortDirection}
@@ -1100,7 +1100,7 @@ export default function MySchoolResults({
                                                     onClick={() => handleSort('grade')}
                                                     className="mx-auto inline-flex items-center gap-1 font-bold tracking-wide uppercase hover:text-primary"
                                                 >
-                                                    Grade
+                                                    Grd
                                                     <SortIcon
                                                         active={sortField === 'grade'}
                                                         direction={sortDirection}
@@ -1114,7 +1114,7 @@ export default function MySchoolResults({
                                                     onClick={() => handleSort('position')}
                                                     className="mx-auto inline-flex items-center gap-1 font-bold tracking-wide uppercase hover:opacity-80"
                                                 >
-                                                    Overall Pos
+                                                    Ov Pos
                                                     <SortIcon
                                                         active={sortField === 'position'}
                                                         direction={sortDirection}

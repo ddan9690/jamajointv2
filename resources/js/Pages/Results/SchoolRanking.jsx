@@ -90,7 +90,7 @@ export default function SchoolRanking({
         exam.term ? `Term ${exam.term}` : null,
     ].filter(Boolean);
 
-    const totalColumnCount = 6 + (isDetailed ? gradeColumns.length : 0);
+    const totalColumnCount = 7 + (isDetailed ? gradeColumns.length : 0);
 
     return (
         <DashboardLayout title={`${exam.name} · School Ranking`}>
@@ -162,9 +162,6 @@ export default function SchoolRanking({
                             <h2 className="text-sm font-semibold sm:text-base">
                                 Performance by School
                             </h2>
-                            <p className="text-xs text-muted-foreground">
-                                Ranked by unrounded mean score (highest to lowest). Only complete student entries are counted.
-                            </p>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -238,14 +235,17 @@ export default function SchoolRanking({
                         ref={scrollRef}
                         className="overflow-x-auto scroll-smooth"
                     >
-                        <table className="w-full border-collapse text-sm">
+                        <table className="w-full border-collapse text-sm whitespace-nowrap">
                             <thead>
                                 <tr className="border-b bg-muted text-muted-foreground">
-                                    <th className="sticky left-0 z-20 w-14 min-w-14 border-r bg-muted px-2.5 py-2.5 text-center text-xs font-semibold uppercase tracking-wide">
+                                    <th className="w-14 min-w-14 px-2.5 py-2.5 text-center text-xs font-semibold uppercase tracking-wide whitespace-nowrap">
                                         Pos
                                     </th>
-                                    <th className="sticky left-14 z-20 min-w-44 border-r bg-muted px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide sm:min-w-60">
+                                    <th className="sticky left-0 z-20 min-w-44 border-r bg-muted px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide whitespace-nowrap sm:min-w-60">
                                         School
+                                    </th>
+                                    <th className="min-w-32 px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide whitespace-nowrap">
+                                        County
                                     </th>
                                     {isDetailed &&
                                         gradeColumns.map((grade) => (
@@ -263,7 +263,7 @@ export default function SchoolRanking({
                                         Mean
                                     </th>
                                     <th className="min-w-20 px-3 py-2.5 text-center text-xs font-semibold uppercase tracking-wide whitespace-nowrap">
-                                        Mean Grade
+                                        Grade
                                     </th>
                                     <th className="min-w-20 px-3 py-2.5 text-right text-xs font-semibold uppercase tracking-wide whitespace-nowrap">
                                         % Pass
@@ -276,7 +276,7 @@ export default function SchoolRanking({
                                     <tr>
                                         <td
                                             colSpan={totalColumnCount}
-                                            className="px-4 py-10 text-center text-muted-foreground"
+                                            className="px-4 py-10 text-center text-muted-foreground whitespace-nowrap"
                                         >
                                             No participating schools found for this examination.
                                         </td>
@@ -304,7 +304,7 @@ export default function SchoolRanking({
                                                 className={`group border-b transition-colors last:border-0 ${rowBg} ${hoverBg}`}
                                             >
                                                 <td
-                                                    className={`sticky left-0 z-10 w-14 min-w-14 border-r px-2.5 py-2.5 text-center tabular-nums transition-colors ${stickyBg} ${
+                                                    className={`w-14 min-w-14 px-2.5 py-2.5 text-center tabular-nums whitespace-nowrap ${
                                                         isTop
                                                             ? 'font-bold text-green-700 dark:text-green-300'
                                                             : school.has_entries
@@ -313,7 +313,7 @@ export default function SchoolRanking({
                                                     }`}
                                                 >
                                                     {school.has_entries ? (
-                                                        <span className="inline-flex items-center justify-center gap-1">
+                                                        <span className="inline-flex items-center justify-center gap-1 whitespace-nowrap">
                                                             {isTop && (
                                                                 <Trophy className="size-3.5 shrink-0" />
                                                             )}
@@ -325,9 +325,9 @@ export default function SchoolRanking({
                                                 </td>
 
                                                 <td
-                                                    className={`sticky left-14 z-10 min-w-44 border-r px-3 py-2.5 transition-colors sm:min-w-60 ${stickyBg}`}
+                                                    className={`sticky left-0 z-10 min-w-44 border-r px-3 py-2.5 whitespace-nowrap transition-colors sm:min-w-60 ${stickyBg}`}
                                                 >
-                                                    <div className="flex flex-wrap items-center gap-1.5">
+                                                    <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                                         {canViewSchoolDetails && school.slug ? (
                                                             <Link
                                                                 href={`/exams/${exam.id}/${exam.slug}/results/schools/${school.school_id}/${school.slug}`}
@@ -360,11 +360,10 @@ export default function SchoolRanking({
                                                             </span>
                                                         )}
                                                     </div>
-                                                    {school.county && (
-                                                        <p className="text-xs text-muted-foreground">
-                                                            {school.county}
-                                                        </p>
-                                                    )}
+                                                </td>
+
+                                                <td className="px-3 py-2.5 text-left text-muted-foreground whitespace-nowrap">
+                                                    {school.county || '—'}
                                                 </td>
 
                                                 {isDetailed &&
@@ -426,11 +425,14 @@ export default function SchoolRanking({
                             {schools.length > 0 && (
                                 <tfoot>
                                     <tr className="border-t-2 border-border bg-muted font-semibold text-foreground">
-                                        <td className="sticky left-0 z-10 w-14 min-w-14 border-r bg-muted px-2.5 py-3 text-center">
+                                        <td className="w-14 min-w-14 px-2.5 py-3 text-center whitespace-nowrap">
                                             —
                                         </td>
-                                        <td className="sticky left-14 z-10 min-w-44 border-r bg-muted px-3 py-3 text-left uppercase tracking-wide sm:min-w-60">
+                                        <td className="sticky left-0 z-10 min-w-44 border-r bg-muted px-3 py-3 text-left uppercase tracking-wide whitespace-nowrap sm:min-w-60">
                                             OVERALL
+                                        </td>
+                                        <td className="px-3 py-3 text-left text-muted-foreground whitespace-nowrap">
+                                            —
                                         </td>
                                         {isDetailed &&
                                             gradeColumns.map((grade) => (

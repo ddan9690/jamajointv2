@@ -17,12 +17,23 @@ class ExamController extends Controller
 {
     public function index(Request $request)
     {
-        $search = trim($request->input('search', ''));
+        $search = trim((string) $request->input('search', ''));
 
         $exams = Exam::query()
             ->visibleTo($request->user())
             ->with(['academicYear', 'form', 'subject', 'gradingSystem', 'creator'])
-            ->when($search, fn($query, $search) => $query->where('name', 'like', "%{$search}%"))
+            ->when($search !== '', function ($query) use ($search) {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
+                $pattern = "%{$escaped}%";
+
+                $query->where(function ($q) use ($pattern) {
+                    $q->whereRaw('LOWER(exams.name) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(exams.status) LIKE ?', [$pattern])
+                        ->orWhereHas('subject', fn ($s) => $s->whereRaw('LOWER(name) LIKE ?', [$pattern]))
+                        ->orWhereHas('academicYear', fn ($y) => $y->whereRaw('LOWER(name) LIKE ?', [$pattern]))
+                        ->orWhereHas('form', fn ($f) => $f->whereRaw('LOWER(name) LIKE ?', [$pattern]));
+                });
+            })
             ->orderBy('created_at', 'desc')
             ->get();
 

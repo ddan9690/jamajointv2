@@ -18,7 +18,7 @@ const buildReportLinks = (exam) => [
     },
     {
         label: 'My School Results',
-        href: '#',
+        href: `/exams/${exam.id}/${exam.slug}/results/my-school`,
         icon: School,
     },
     {

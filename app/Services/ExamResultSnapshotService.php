@@ -77,6 +77,16 @@ class ExamResultSnapshotService
         return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:v{$version}:top_students";
     }
 
+    public function mySchoolMetaCacheKey(Exam $exam, int $schoolId, int $version): string
+    {
+        return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:school:{$schoolId}:v{$version}:my_school_meta";
+    }
+
+    public function mySchoolPageCacheKey(Exam $exam, int $schoolId, int $version, int $perPage, int $page): string
+    {
+        return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:school:{$schoolId}:v{$version}:my_school_page:{$perPage}:{$page}";
+    }
+
     private function schoolRankingPointerKey(int $examId): string
     {
         return "exam:{$examId}:school_ranking:active_key";
@@ -95,6 +105,11 @@ class ExamResultSnapshotService
     private function topStudentsPointerKey(int $examId): string
     {
         return "exam:{$examId}:top_students:active_key";
+    }
+
+    private function mySchoolResultsPointerKey(int $examId): string
+    {
+        return "exam:{$examId}:my_school_results:active_keys";
     }
 
     private function cacheStoreName(): string
@@ -141,6 +156,16 @@ class ExamResultSnapshotService
                 $store->forget($activeTopStudentsKey);
             }
             $store->forget($this->topStudentsPointerKey($examId));
+
+            $activeMySchoolKeys = $store->get($this->mySchoolResultsPointerKey($examId));
+            if (is_array($activeMySchoolKeys)) {
+                foreach ($activeMySchoolKeys as $mySchoolKey) {
+                    if (is_string($mySchoolKey) && $mySchoolKey !== '') {
+                        $store->forget($mySchoolKey);
+                    }
+                }
+            }
+            $store->forget($this->mySchoolResultsPointerKey($examId));
         } catch (Throwable $e) {
             Log::warning("Cache forget failed for exam {$examId}: {$e->getMessage()}");
         }
@@ -560,6 +585,318 @@ class ExamResultSnapshotService
         $this->putTopStudentsCache($exam->id, $cacheKey, $payload);
 
         return $payload;
+    }
+
+    /**
+     * Return cached school overview, dynamic paper performance, filter options, and server-side
+     * searchable/filterable/sortable/paginated Student Merit List for a single participating school.
+     *
+     * Strictly uses the precomputed snapshot & global competition positions from
+     * exam_result_snapshot_students (zero raw mark queries, zero recomputation).
+     */
+    public function getMySchoolResultsPayload(
+        Exam $exam,
+        int $schoolId,
+        ?ExamResultSnapshot $snapshot = null,
+        int $page = 1,
+        int $perPage = 50,
+        string $search = '',
+        string $stream = '',
+        string $gender = '',
+        string $grade = '',
+        string $sort = 'position',
+        string $direction = 'asc',
+    ): array {
+        $snapshot ??= $this->getActiveSnapshotMeta($exam);
+
+        $metaKey = $this->mySchoolMetaCacheKey($exam, $schoolId, (int) $snapshot->version);
+        $meta = null;
+
+        try {
+            $cachedMeta = Cache::store($this->cacheStoreName())->get($metaKey);
+            if (is_array($cachedMeta) && (int) ($cachedMeta['version'] ?? -1) === (int) $snapshot->version) {
+                $meta = $cachedMeta;
+            }
+        } catch (Throwable $e) {
+            Log::warning("My school meta cache read failed for exam {$exam->id}, school {$schoolId}: {$e->getMessage()}");
+        }
+
+        if ($meta === null) {
+            // Load full snapshot record only on cold meta cache (excludes giant student_standings)
+            $fullSnapshot = ExamResultSnapshot::where('exam_id', $exam->id)
+                ->whereKey($snapshot->id)
+                ->first([
+                    'id',
+                    'exam_id',
+                    'version',
+                    'status',
+                    'is_current',
+                    'participating_schools_count',
+                    'total_students_count',
+                    'paper_performance',
+                    'school_rankings',
+                    'computed_at',
+                ]) ?? $snapshot;
+
+            if (
+                $this->snapshotNeedsRankingUpgrade($exam, $fullSnapshot)
+                || $this->snapshotNeedsStudentRankingsUpgrade($fullSnapshot)
+            ) {
+                $upgraded = $this->build($exam->id, null, 'my_school_results_upgrade');
+                if ($upgraded && $upgraded->status === ExamResultSnapshot::STATUS_READY) {
+                    $fullSnapshot = $upgraded;
+                    $metaKey = $this->mySchoolMetaCacheKey($exam, $schoolId, (int) $fullSnapshot->version);
+                }
+            }
+
+            $meta = $this->buildMySchoolMeta($exam, $schoolId, $fullSnapshot);
+            $this->putMySchoolResultsCache($exam->id, $metaKey, $meta);
+        }
+
+        $allowedPerPage = [25, 50, 100];
+        $perPage = in_array($perPage, $allowedPerPage, true) ? $perPage : 50;
+
+        $search = trim($search);
+        $stream = trim($stream);
+        $gender = strtoupper(trim($gender));
+        if (! in_array($gender, ['M', 'F'], true)) {
+            $gender = '';
+        }
+        $grade = trim($grade);
+
+        $allowedSorts = ['position', 'adm', 'name', 'avg', 'grade'];
+        $sort = in_array($sort, $allowedSorts, true) ? $sort : 'position';
+        $direction = strtolower(trim($direction)) === 'desc' ? 'desc' : 'asc';
+
+        $isDefaultUnfiltered = $search === ''
+            && $stream === ''
+            && $gender === ''
+            && $grade === ''
+            && $sort === 'position'
+            && $direction === 'asc';
+
+        $studentsPayload = null;
+        $pageCacheKey = null;
+
+        if ($isDefaultUnfiltered) {
+            $pageCacheKey = $this->mySchoolPageCacheKey(
+                $exam,
+                $schoolId,
+                (int) $meta['version'],
+                $perPage,
+                max(1, $page)
+            );
+
+            try {
+                $cachedPage = Cache::store($this->cacheStoreName())->get($pageCacheKey);
+                if (is_array($cachedPage)) {
+                    $studentsPayload = $cachedPage;
+                }
+            } catch (Throwable $e) {
+                Log::warning("My school page cache read failed for exam {$exam->id}, school {$schoolId}: {$e->getMessage()}");
+            }
+        }
+
+        if ($studentsPayload === null) {
+            $baseQuery = DB::table('exam_result_snapshot_students')
+                ->where('snapshot_id', (int) $meta['snapshot_id'])
+                ->where('school_id', $schoolId);
+
+            if ($search !== '') {
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
+                $pattern = "%{$escaped}%";
+                $baseQuery->where(function ($q) use ($pattern) {
+                    $q->whereRaw('LOWER(admission_number) LIKE ?', [$pattern])
+                        ->orWhereRaw('LOWER(student_name) LIKE ?', [$pattern]);
+                });
+            }
+
+            if ($stream !== '') {
+                $baseQuery->where('stream_name', $stream);
+            }
+
+            if ($gender !== '') {
+                $baseQuery->where('gender', $gender);
+            }
+
+            if ($grade !== '') {
+                $baseQuery->where('grade', $grade);
+            }
+
+            $totalFiltered = $isDefaultUnfiltered
+                ? (int) $meta['overview']['entry']
+                : (int) (clone $baseQuery)->count();
+
+            $lastPage = max(1, (int) ceil($totalFiltered / $perPage));
+            $currentPage = max(1, min($page, $lastPage));
+            $offset = ($currentPage - 1) * $perPage;
+
+            match ($sort) {
+                'adm' => $baseQuery->orderBy('admission_number', $direction)->orderBy('row_num'),
+                'name' => $baseQuery->orderBy('student_name', $direction)->orderBy('row_num'),
+                'avg' => $baseQuery->orderBy('raw_avg', $direction)->orderBy('avg', $direction)->orderBy('row_num'),
+                'grade' => $baseQuery->orderBy('points', $direction)->orderBy('raw_avg', $direction)->orderBy('row_num'),
+                default => $baseQuery->orderBy('row_num', $direction),
+            };
+
+            $rows = [];
+            if ($totalFiltered > 0) {
+                $records = $baseQuery
+                    ->offset($offset)
+                    ->limit($perPage)
+                    ->get([
+                        'position',
+                        'student_id',
+                        'admission_number',
+                        'student_name',
+                        'stream_name',
+                        'gender',
+                        'paper_scores',
+                        'avg',
+                        'grade',
+                    ]);
+
+                foreach ($records as $index => $record) {
+                    $decodedScores = is_string($record->paper_scores)
+                        ? json_decode($record->paper_scores, true)
+                        : (is_array($record->paper_scores) ? $record->paper_scores : []);
+
+                    $rows[] = [
+                        'row_num' => $offset + $index + 1,
+                        'position' => (int) $record->position,
+                        'student_id' => (int) $record->student_id,
+                        'adm' => (string) $record->admission_number,
+                        'name' => (string) $record->student_name,
+                        'stream' => (string) ($record->stream_name ?? ''),
+                        'gender' => $record->gender,
+                        'paper_scores' => is_array($decodedScores) ? $decodedScores : [],
+                        'avg' => (int) $record->avg,
+                        'grade' => $record->grade,
+                    ];
+                }
+            }
+
+            $studentsPayload = [
+                'data' => $rows,
+                'meta' => [
+                    'current_page' => $currentPage,
+                    'per_page' => $perPage,
+                    'last_page' => $lastPage,
+                    'total' => $totalFiltered,
+                    'total_eligible' => (int) $meta['overview']['entry'],
+                    'from' => $totalFiltered > 0 ? $offset + 1 : 0,
+                    'to' => $totalFiltered > 0 ? ($offset + count($rows)) : 0,
+                    'has_prev' => $currentPage > 1,
+                    'has_next' => $currentPage < $lastPage,
+                    'search' => $search,
+                    'stream' => $stream,
+                    'gender' => $gender,
+                    'grade' => $grade,
+                    'sort' => $sort,
+                    'direction' => $direction,
+                ],
+            ];
+
+            if ($isDefaultUnfiltered && $pageCacheKey !== null && $page === $currentPage) {
+                $this->putMySchoolResultsCache($exam->id, $pageCacheKey, $studentsPayload);
+            }
+        }
+
+        return [
+            'version' => (int) $meta['version'],
+            'computed_at' => $meta['computed_at'],
+            'computed_at_human' => $meta['computed_at_human'],
+            'overview' => $meta['overview'],
+            'papers' => $meta['papers'],
+            'filters' => $meta['filters'],
+            'students' => $studentsPayload,
+        ];
+    }
+
+    /**
+     * Build compact school summary, paper-level metrics, and filter options directly from the
+     * active snapshot (zero raw mark queries).
+     */
+    private function buildMySchoolMeta(Exam $exam, int $schoolId, ExamResultSnapshot $snapshot): array
+    {
+        $schools = is_array($snapshot->school_rankings) ? $snapshot->school_rankings : [];
+        $schoolRow = null;
+
+        foreach ($schools as $row) {
+            if ((int) ($row['school_id'] ?? 0) === $schoolId) {
+                $schoolRow = $row;
+                break;
+            }
+        }
+
+        $entry = (int) ($schoolRow['total_students'] ?? 0);
+        $hasEntries = $entry > 0;
+
+        $overview = [
+            'school_id' => $schoolId,
+            'position' => $hasEntries ? ($schoolRow['position'] ?? null) : null,
+            'participating_schools_count' => (int) $snapshot->participating_schools_count,
+            'entry' => $entry,
+            'mean_score' => number_format((float) ($schoolRow['mean_score'] ?? 0), 4, '.', ''),
+            'mean_grade' => $hasEntries ? ($schoolRow['mean_grade'] ?? null) : null,
+            'pass_percentage' => number_format((float) ($schoolRow['pass_percentage'] ?? 0), 2, '.', ''),
+        ];
+
+        $papers = [];
+        $rawPapers = is_array($schoolRow['paper_performance'] ?? null)
+            ? $schoolRow['paper_performance']
+            : (is_array($snapshot->paper_performance) ? $snapshot->paper_performance : []);
+
+        foreach ($rawPapers as $paper) {
+            $paperEntry = (int) ($paper['eligible_students_count'] ?? 0);
+            $papers[] = [
+                'id' => (int) ($paper['id'] ?? 0),
+                'name' => (string) ($paper['name'] ?? ''),
+                'code' => $paper['code'] ?? null,
+                'position' => (int) ($paper['position'] ?? 0),
+                'out_of' => (int) ($paper['out_of'] ?? 100),
+                'entry' => $paperEntry,
+                'mean_score' => number_format((float) ($paper['mean_score'] ?? 0), 4, '.', ''),
+                'mean_grade' => $paperEntry > 0 ? ($paper['mean_grade'] ?? null) : null,
+            ];
+        }
+
+        usort($papers, static fn (array $a, array $b) => $a['position'] <=> $b['position'] ?: $a['id'] <=> $b['id']);
+
+        $streams = DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->where('school_id', $schoolId)
+            ->whereNotNull('stream_name')
+            ->where('stream_name', '!=', '')
+            ->distinct()
+            ->orderBy('stream_name')
+            ->pluck('stream_name')
+            ->values()
+            ->all();
+
+        $gradings = Grading::where('grading_system_id', $exam->grading_system_id)
+            ->orderByDesc('min_score')
+            ->orderByDesc('points')
+            ->get(['grade', 'min_score', 'max_score', 'points']);
+
+        $grades = $this->resultService->orderedGradeLabels($gradings);
+
+        return [
+            'version' => (int) $snapshot->version,
+            'snapshot_id' => (int) $snapshot->id,
+            'computed_at' => $snapshot->computed_at?->toIso8601String(),
+            'computed_at_human' => $snapshot->computed_at?->diffForHumans(),
+            'overview' => $overview,
+            'papers' => $papers,
+            'filters' => [
+                'streams' => $streams,
+                'grades' => $grades,
+                'genders' => [
+                    ['value' => 'M', 'label' => 'Male'],
+                    ['value' => 'F', 'label' => 'Female'],
+                ],
+            ],
+        ];
     }
 
     /**
@@ -1325,6 +1662,25 @@ class ExamResultSnapshotService
             $store->put($this->topStudentsPointerKey($examId), $cacheKey, $expiresAt);
         } catch (Throwable $e) {
             Log::warning("Top students cache write failed for exam {$examId}: {$e->getMessage()}");
+        }
+    }
+
+    private function putMySchoolResultsCache(int $examId, string $cacheKey, array $payload): void
+    {
+        try {
+            $store = Cache::store($this->cacheStoreName());
+            $expiresAt = now()->addHours(self::CACHE_TTL_HOURS);
+
+            $keys = $store->get($this->mySchoolResultsPointerKey($examId));
+            $keys = is_array($keys) ? $keys : [];
+            if (! in_array($cacheKey, $keys, true)) {
+                $keys[] = $cacheKey;
+            }
+
+            $store->put($cacheKey, $payload, $expiresAt);
+            $store->put($this->mySchoolResultsPointerKey($examId), $keys, $expiresAt);
+        } catch (Throwable $e) {
+            Log::warning("My school results cache write failed for exam {$examId}: {$e->getMessage()}");
         }
     }
 }

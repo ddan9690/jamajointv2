@@ -215,6 +215,98 @@ class ResultsController extends Controller
         ]);
     }
 
+    /** Results strictly scoped to the authenticated user's own school (no URL school parameter). */
+    public function mySchoolResults(Request $request, $id, $slug)
+    {
+        $context = $this->resolveMySchoolContext($request, $id, $slug);
+        if ($context instanceof RedirectResponse) {
+            return $context;
+        }
+
+        if (isset($context['notice'])) {
+            return Inertia::render('Results/MySchoolResults', [
+                'exam' => $this->examData($context['exam']),
+                'school' => $context['school'] ? $this->schoolData($context['school']) : null,
+                'hasSchool' => false,
+                'notice' => $context['notice'],
+                'results' => null,
+                'resultsUrl' => route('exams.results.show', [$context['exam']->id, $context['exam']->slug]),
+                'dataUrl' => route('exams.results.my-school.data', [$context['exam']->id, $context['exam']->slug]),
+            ]);
+        }
+
+        /** @var Exam $exam */
+        $exam = $context['exam'];
+        /** @var School $school */
+        $school = $context['school'];
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $results = $this->snapshotService->getMySchoolResultsPayload(
+            exam: $exam,
+            schoolId: $school->id,
+            snapshot: $snapshot,
+            page: (int) $request->integer('page', 1),
+            perPage: (int) $request->integer('per_page', 50),
+            search: (string) $request->input('search', ''),
+            stream: (string) $request->input('stream', ''),
+            gender: (string) $request->input('gender', ''),
+            grade: (string) $request->input('grade', ''),
+            sort: (string) $request->input('sort', 'position'),
+            direction: (string) $request->input('direction', 'asc'),
+        );
+
+        return Inertia::render('Results/MySchoolResults', [
+            'exam' => $this->examData($exam),
+            'school' => $this->schoolData($school),
+            'hasSchool' => true,
+            'notice' => null,
+            'results' => $results,
+            'resultsUrl' => route('exams.results.show', [$exam->id, $exam->slug]),
+            'dataUrl' => route('exams.results.my-school.data', [$exam->id, $exam->slug]),
+        ]);
+    }
+
+    /** Server-side search/filter/sort/pagination JSON endpoint for My School Results. */
+    public function mySchoolResultsData(Request $request, $id, $slug): JsonResponse|RedirectResponse
+    {
+        $context = $this->resolveMySchoolContext($request, $id, $slug);
+        if ($context instanceof RedirectResponse) {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Exam results are still being processed.'], 423)
+                : $context;
+        }
+
+        if (isset($context['notice'])) {
+            return response()->json(['message' => $context['notice']], 422);
+        }
+
+        /** @var Exam $exam */
+        $exam = $context['exam'];
+        /** @var School $school */
+        $school = $context['school'];
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $results = $this->snapshotService->getMySchoolResultsPayload(
+            exam: $exam,
+            schoolId: $school->id,
+            snapshot: $snapshot,
+            page: (int) $request->integer('page', 1),
+            perPage: (int) $request->integer('per_page', 50),
+            search: (string) $request->input('search', ''),
+            stream: (string) $request->input('stream', ''),
+            gender: (string) $request->input('gender', ''),
+            grade: (string) $request->input('grade', ''),
+            sort: (string) $request->input('sort', 'position'),
+            direction: (string) $request->input('direction', 'asc'),
+        );
+
+        return response()->json([
+            'exam' => $this->examData($exam),
+            'school' => $this->schoolData($school),
+            'results' => $results,
+        ]);
+    }
+
     public function processing(Request $request, $id, $slug)
     {
         $exam = $this->findExam($id, $slug);
@@ -250,6 +342,54 @@ class ResultsController extends Controller
         $school->loadMissing('county:id,name');
 
         return $exam;
+    }
+
+    private function resolveMySchoolContext(Request $request, $id, $slug): array|RedirectResponse
+    {
+        $exam = $this->findExam($id, $slug);
+        $user = $request->user();
+
+        if (! $user) {
+            abort(403);
+        }
+
+        // Resolve school strictly from the authenticated user relationship (never from request params).
+        $school = $user->school_id
+            ? $user->school()->with('county:id,name')->first()
+            : null;
+
+        if (! $school) {
+            return [
+                'exam' => $exam,
+                'school' => null,
+                'notice' => 'Your account is not associated with any school. Please contact your administrator.',
+            ];
+        }
+
+        if (! $exam->hasSchoolId($school->id)) {
+            if ($user->isSuperAdmin()) {
+                return [
+                    'exam' => $exam,
+                    'school' => $school,
+                    'notice' => "Your assigned school ({$school->name}) is not participating in this examination.",
+                ];
+            }
+
+            abort(403);
+        }
+
+        if ($user->isTeacher() && ($exam->status !== 'published' || $exam->results_visibility === 'admins_only')) {
+            return redirect()->route('exams.processing', [$exam->id, $exam->slug]);
+        }
+
+        if ($exam->status !== 'published') {
+            return redirect()->route('exams.processing', [$exam->id, $exam->slug]);
+        }
+
+        return [
+            'exam' => $exam,
+            'school' => $school,
+        ];
     }
 
     private function resolveAuthorizedPublishedExam(Request $request, $id, $slug): Exam|RedirectResponse

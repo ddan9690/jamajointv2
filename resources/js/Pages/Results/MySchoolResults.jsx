@@ -183,11 +183,7 @@ function StreamAnalysisSection({ streamAnalysis }) {
                     <thead className="sticky top-0 z-20">
                         <tr className="border-b-2 border-border bg-muted text-foreground">
                             <th
-                                className={`bg-muted px-3 py-2 text-left text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4 ${
-                                    isDetailed
-                                        ? 'sticky left-0 z-30 min-w-32 max-w-44 border-r border-border'
-                                        : 'min-w-36'
-                                }`}
+                                className="sticky left-0 z-30 min-w-32 max-w-44 border-r border-border bg-muted px-3 py-2 text-left text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4"
                             >
                                 Stream
                             </th>
@@ -218,10 +214,10 @@ function StreamAnalysisSection({ streamAnalysis }) {
                                         Entry
                                     </th>
                                     <th className="min-w-20 bg-muted px-3 py-2 text-center text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
-                                        Mean Grade
+                                        Grade
                                     </th>
                                     <th className="min-w-24 bg-muted px-3 py-2 text-right text-[11px] font-bold tracking-wide uppercase whitespace-nowrap sm:px-4">
-                                        Mean Score
+                                        Mean
                                     </th>
                                 </>
                             )}
@@ -257,11 +253,7 @@ function StreamAnalysisSection({ streamAnalysis }) {
                                         className={`group border-b border-border/70 transition-colors last:border-0 ${rowBg} ${hoverBg}`}
                                     >
                                         <td
-                                            className={`px-3 py-1.5 font-medium whitespace-nowrap transition-colors sm:px-4 ${
-                                                isDetailed
-                                                    ? `sticky left-0 z-10 min-w-32 max-w-44 truncate border-r border-border/70 ${stickyBg}`
-                                                    : ''
-                                            } ${
+                                            className={`sticky left-0 z-10 min-w-32 max-w-44 truncate border-r border-border/70 px-3 py-1.5 font-medium whitespace-nowrap transition-colors sm:px-4 ${stickyBg} ${
                                                 isTop
                                                     ? 'text-green-800 dark:text-green-200'
                                                     : stream.has_entries
@@ -354,11 +346,7 @@ function StreamAnalysisSection({ streamAnalysis }) {
                         <tfoot>
                             <tr className="border-t-2 border-border bg-muted font-semibold text-foreground">
                                 <td
-                                    className={`bg-muted px-3 py-2 text-left uppercase tracking-wide sm:px-4 ${
-                                        isDetailed
-                                            ? 'sticky left-0 z-10 min-w-32 max-w-44 border-r border-border'
-                                            : ''
-                                    }`}
+                                    className="sticky left-0 z-10 min-w-32 max-w-44 border-r border-border bg-muted px-3 py-2 text-left uppercase tracking-wide sm:px-4"
                                 >
                                     OVERALL
                                 </td>
@@ -856,6 +844,9 @@ export default function MySchoolResults({
                             </div>
                         </section>
 
+                        {/* Stream Analysis Section */}
+                        <StreamAnalysisSection streamAnalysis={results?.stream_analysis} />
+
                         {/* Student Merit List Section */}
                         <section className="rounded-lg border bg-card text-card-foreground">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 sm:px-4">
@@ -1032,11 +1023,11 @@ export default function MySchoolResults({
                                 >
                                     <thead className="sticky top-0 z-20">
                                         <tr className="border-b-2 border-border bg-muted text-foreground">
-                                            {/* Frozen Left Columns: #, Adm, Name */}
-                                            <th className="sticky left-0 z-30 w-10 min-w-10 max-w-10 border-r border-border bg-muted px-1.5 py-2 text-center text-[11px] font-bold tracking-wide uppercase">
+                                            {/* Unfrozen Left Columns: #, Adm; Frozen Column: Name only */}
+                                            <th className="w-10 min-w-10 max-w-10 border-r border-border bg-muted px-1.5 py-2 text-center text-[11px] font-bold tracking-wide uppercase">
                                                 #
                                             </th>
-                                            <th className="sticky left-10 z-30 w-20 min-w-20 max-w-20 border-r border-border bg-muted px-2 py-2 text-left text-[11px] font-bold tracking-wide uppercase whitespace-nowrap">
+                                            <th className="w-20 min-w-20 max-w-20 border-r border-border bg-muted px-2 py-2 text-left text-[11px] font-bold tracking-wide uppercase whitespace-nowrap">
                                                 <button
                                                     type="button"
                                                     onClick={() => handleSort('adm')}
@@ -1049,7 +1040,7 @@ export default function MySchoolResults({
                                                     />
                                                 </button>
                                             </th>
-                                            <th className="sticky left-[120px] z-30 w-32 min-w-32 max-w-32 border-r-2 border-border bg-muted px-2 py-2 text-left text-[11px] font-bold tracking-wide uppercase sm:w-44 sm:min-w-44 sm:max-w-44 sm:px-2.5">
+                                            <th className="sticky left-0 z-30 w-32 min-w-32 max-w-32 border-r-2 border-border bg-muted px-2 py-2 text-left text-[11px] font-bold tracking-wide uppercase sm:w-44 sm:min-w-44 sm:max-w-44 sm:px-2.5">
                                                 <button
                                                     type="button"
                                                     onClick={() => handleSort('name')}
@@ -1158,20 +1149,20 @@ export default function MySchoolResults({
                                                         className={`group border-b border-border/70 transition-colors last:border-0 ${rowBg} ${hoverBg}`}
                                                     >
                                                         <td
-                                                            className={`sticky left-0 z-10 w-10 min-w-10 max-w-10 border-r border-border/70 px-1.5 py-1.5 text-center text-muted-foreground tabular-nums transition-colors ${stickyBg}`}
+                                                            className="w-10 min-w-10 max-w-10 border-r border-border/70 px-1.5 py-1.5 text-center text-muted-foreground tabular-nums"
                                                         >
                                                             {formatNumber(student.row_num ?? idx + 1)}
                                                         </td>
 
                                                         <td
-                                                            className={`sticky left-10 z-10 w-20 min-w-20 max-w-20 truncate border-r border-border/70 px-2 py-1.5 font-mono text-[11px] whitespace-nowrap transition-colors ${stickyBg}`}
+                                                            className="w-20 min-w-20 max-w-20 truncate border-r border-border/70 px-2 py-1.5 font-mono text-[11px] whitespace-nowrap"
                                                             title={student.adm}
                                                         >
                                                             {student.adm}
                                                         </td>
 
                                                         <td
-                                                            className={`sticky left-[120px] z-10 w-32 min-w-32 max-w-32 truncate border-r-2 border-border px-2 py-1.5 font-medium whitespace-nowrap text-foreground transition-colors sm:w-44 sm:min-w-44 sm:max-w-44 sm:px-2.5 ${stickyBg}`}
+                                                            className={`sticky left-0 z-10 w-32 min-w-32 max-w-32 truncate border-r-2 border-border px-2 py-1.5 font-medium whitespace-nowrap text-foreground transition-colors sm:w-44 sm:min-w-44 sm:max-w-44 sm:px-2.5 ${stickyBg}`}
                                                             title={student.name}
                                                         >
                                                             {student.name}
@@ -1311,9 +1302,6 @@ export default function MySchoolResults({
                                 </div>
                             )}
                         </section>
-
-                        {/* Stream Analysis Section (Final Section) */}
-                        <StreamAnalysisSection streamAnalysis={results?.stream_analysis} />
                     </>
                 )}
             </div>

@@ -28,7 +28,7 @@ const buildReportLinks = (exam) => [
     },
     {
         label: 'Top Students',
-        href: '#',
+        href: `/exams/${exam.id}/${exam.slug}/results/top-students`,
         icon: Award,
     },
 ];

@@ -178,6 +178,43 @@ class ResultsController extends Controller
         ]);
     }
 
+    /** Top 50 Overall, Top 20 Male, and Top 20 Female students from the active snapshot. */
+    public function topStudents(Request $request, $id, $slug)
+    {
+        $exam = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($exam instanceof RedirectResponse) {
+            return $exam;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $topStudents = $this->snapshotService->getTopStudentsPayload($exam, $snapshot);
+
+        return Inertia::render('Results/TopStudents', [
+            'exam' => $this->examData($exam),
+            'topStudents' => $topStudents,
+            'resultsUrl' => route('exams.results.show', [$exam->id, $exam->slug]),
+        ]);
+    }
+
+    /** JSON endpoint for Top Students (reuses the cached active snapshot slice). */
+    public function topStudentsData(Request $request, $id, $slug): JsonResponse|RedirectResponse
+    {
+        $exam = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($exam instanceof RedirectResponse) {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Exam results are still being processed.'], 423)
+                : $exam;
+        }
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $topStudents = $this->snapshotService->getTopStudentsPayload($exam, $snapshot);
+
+        return response()->json([
+            'exam' => $this->examData($exam),
+            'topStudents' => $topStudents,
+        ]);
+    }
+
     public function processing(Request $request, $id, $slug)
     {
         $exam = $this->findExam($id, $slug);

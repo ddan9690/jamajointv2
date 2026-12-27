@@ -15,6 +15,10 @@ class ExamResultSnapshotService
 {
     public const OVERALL_RANKING_PER_PAGE = 100;
 
+    public const TOP_OVERALL_LIMIT = 50;
+
+    public const TOP_GENDER_LIMIT = 20;
+
     private const CACHE_TTL_HOURS = 24;
 
     private const SNAPSHOT_BUILD_LOCK_SECONDS = 300;
@@ -68,6 +72,11 @@ class ExamResultSnapshotService
         return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:v{$version}:student_ranking:page:{$page}";
     }
 
+    public function topStudentsCacheKey(Exam $exam, int $version): string
+    {
+        return "exam:{$exam->id}:year:{$exam->academic_year_id}:form:{$exam->form_id}:v{$version}:top_students";
+    }
+
     private function schoolRankingPointerKey(int $examId): string
     {
         return "exam:{$examId}:school_ranking:active_key";
@@ -81,6 +90,11 @@ class ExamResultSnapshotService
     private function studentRankingPointerKey(int $examId): string
     {
         return "exam:{$examId}:student_ranking:active_keys";
+    }
+
+    private function topStudentsPointerKey(int $examId): string
+    {
+        return "exam:{$examId}:top_students:active_key";
     }
 
     private function cacheStoreName(): string
@@ -121,6 +135,12 @@ class ExamResultSnapshotService
                 }
             }
             $store->forget($this->studentRankingPointerKey($examId));
+
+            $activeTopStudentsKey = $store->get($this->topStudentsPointerKey($examId));
+            if (is_string($activeTopStudentsKey) && $activeTopStudentsKey !== '') {
+                $store->forget($activeTopStudentsKey);
+            }
+            $store->forget($this->topStudentsPointerKey($examId));
         } catch (Throwable $e) {
             Log::warning("Cache forget failed for exam {$examId}: {$e->getMessage()}");
         }
@@ -477,6 +497,148 @@ class ExamResultSnapshotService
                 'has_next' => $currentPage < $lastPage,
             ],
         ];
+    }
+
+    /**
+     * Return cached Top 50 Overall, Top 20 Male, and Top 20 Female students derived directly
+     * from the materialized exam_result_snapshot_students table for the active snapshot version.
+     *
+     * Uses indexed row_num / (gender, row_num) scans and includes all students tied at each cutoff.
+     */
+    public function getTopStudentsPayload(Exam $exam, ?ExamResultSnapshot $snapshot = null): array
+    {
+        $snapshot ??= $this->getActiveSnapshotMeta($exam);
+
+        $cacheKey = $this->topStudentsCacheKey($exam, (int) $snapshot->version);
+
+        try {
+            $cached = Cache::store($this->cacheStoreName())->get($cacheKey);
+            if (is_array($cached) && (int) ($cached['version'] ?? -1) === (int) $snapshot->version) {
+                return $cached;
+            }
+        } catch (Throwable $e) {
+            Log::warning("Top students cache read failed for exam {$exam->id}: {$e->getMessage()}");
+        }
+
+        if ($this->snapshotNeedsStudentRankingsUpgrade($snapshot)) {
+            $upgraded = $this->build($exam->id, null, 'top_students_upgrade');
+            if ($upgraded && $upgraded->status === ExamResultSnapshot::STATUS_READY) {
+                $snapshot = $upgraded;
+                $cacheKey = $this->topStudentsCacheKey($exam, (int) $snapshot->version);
+            }
+        }
+
+        $meta = $this->buildStudentRankingMeta($snapshot);
+        $totalEligible = (int) $meta['total_eligible'];
+        $snapshotId = (int) $meta['snapshot_id'];
+
+        $overall = $totalEligible > 0
+            ? $this->fetchTopStudentsGroup($snapshotId, self::TOP_OVERALL_LIMIT, null)
+            : [];
+        $male = $totalEligible > 0
+            ? $this->fetchTopStudentsGroup($snapshotId, self::TOP_GENDER_LIMIT, 'M')
+            : [];
+        $female = $totalEligible > 0
+            ? $this->fetchTopStudentsGroup($snapshotId, self::TOP_GENDER_LIMIT, 'F')
+            : [];
+
+        $payload = [
+            'version' => (int) $meta['version'],
+            'computed_at' => $meta['computed_at'],
+            'computed_at_human' => $meta['computed_at_human'],
+            'papers' => $meta['papers'],
+            'limits' => [
+                'overall' => self::TOP_OVERALL_LIMIT,
+                'male' => self::TOP_GENDER_LIMIT,
+                'female' => self::TOP_GENDER_LIMIT,
+            ],
+            'overall' => $overall,
+            'male' => $male,
+            'female' => $female,
+        ];
+
+        $this->putTopStudentsCache($exam->id, $cacheKey, $payload);
+
+        return $payload;
+    }
+
+    /**
+     * Fetch the top K eligible students (overall or within a gender cohort) ordered by global
+     * row_num, including any additional students tied on full-precision raw_avg at the cutoff.
+     */
+    private function fetchTopStudentsGroup(int $snapshotId, int $limit, ?string $gender): array
+    {
+        $columns = [
+            'position',
+            'row_num',
+            'student_id',
+            'school_id',
+            'admission_number',
+            'student_name',
+            'school_name',
+            'stream_name',
+            'gender',
+            'paper_scores',
+            'raw_avg',
+            'avg',
+            'grade',
+        ];
+
+        $baseQuery = DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshotId)
+            ->when($gender !== null, fn ($q) => $q->where('gender', $gender))
+            ->orderBy('row_num');
+
+        $records = (clone $baseQuery)->limit($limit)->get($columns);
+
+        if ($records->count() === $limit) {
+            $cutoff = $records->last();
+            $cutoffRowNum = (int) $cutoff->row_num;
+            $cutoffRawAvg = (float) $cutoff->raw_avg;
+            $epsilon = 1e-7;
+
+            $tied = (clone $baseQuery)
+                ->where('row_num', '>', $cutoffRowNum)
+                ->whereBetween('raw_avg', [$cutoffRawAvg - $epsilon, $cutoffRawAvg + $epsilon])
+                ->get($columns);
+
+            if ($tied->isNotEmpty()) {
+                $records = $records->concat($tied);
+            }
+        }
+
+        $rows = [];
+        $prevRawAvg = null;
+        $rank = 0;
+
+        foreach ($records as $index => $record) {
+            $rawAvg = (float) $record->raw_avg;
+            if ($prevRawAvg === null || abs($rawAvg - $prevRawAvg) > 1e-9) {
+                $rank = $index + 1;
+                $prevRawAvg = $rawAvg;
+            }
+
+            $decodedScores = is_string($record->paper_scores)
+                ? json_decode($record->paper_scores, true)
+                : (is_array($record->paper_scores) ? $record->paper_scores : []);
+
+            $rows[] = [
+                'row_num' => $index + 1,
+                'position' => $gender === null ? (int) $record->position : $rank,
+                'student_id' => (int) $record->student_id,
+                'school_id' => (int) $record->school_id,
+                'adm' => (string) $record->admission_number,
+                'name' => (string) $record->student_name,
+                'school' => (string) $record->school_name,
+                'stream' => (string) ($record->stream_name ?? ''),
+                'gender' => $record->gender,
+                'paper_scores' => is_array($decodedScores) ? $decodedScores : [],
+                'avg' => (int) $record->avg,
+                'grade' => $record->grade,
+            ];
+        }
+
+        return $rows;
     }
 
     /**
@@ -1145,6 +1307,24 @@ class ExamResultSnapshotService
             $store->put($this->studentRankingPointerKey($examId), $keys, $expiresAt);
         } catch (Throwable $e) {
             Log::warning("Student ranking cache write failed for exam {$examId}: {$e->getMessage()}");
+        }
+    }
+
+    private function putTopStudentsCache(int $examId, string $cacheKey, array $payload): void
+    {
+        try {
+            $store = Cache::store($this->cacheStoreName());
+            $expiresAt = now()->addHours(self::CACHE_TTL_HOURS);
+
+            $previousKey = $store->get($this->topStudentsPointerKey($examId));
+            if (is_string($previousKey) && $previousKey !== '' && $previousKey !== $cacheKey) {
+                $store->forget($previousKey);
+            }
+
+            $store->put($cacheKey, $payload, $expiresAt);
+            $store->put($this->topStudentsPointerKey($examId), $cacheKey, $expiresAt);
+        } catch (Throwable $e) {
+            Log::warning("Top students cache write failed for exam {$examId}: {$e->getMessage()}");
         }
     }
 }

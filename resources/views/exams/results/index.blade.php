@@ -77,21 +77,8 @@
                         id="download-results-menu"
                         role="menu"
                         aria-label="Download Results options"
-                        class="hidden absolute right-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-border bg-card p-1.5 text-card-foreground shadow-lg"
+                        class="hidden fixed z-50 overflow-hidden rounded-lg border border-border bg-card p-1.5 text-card-foreground shadow-lg"
                     >
-                        <button
-                            type="button"
-                            role="menuitem"
-                            data-pdf-url="{{ route('exams.results.pdf.all', [$exam->id, $exam->slug]) }}"
-                            data-pdf-label="Download All Reports (PDF)"
-                            class="flex w-full flex-col rounded-md bg-primary px-3 py-2 text-left text-primary-foreground transition-colors hover:bg-primary/90"
-                        >
-                            <span class="text-sm font-semibold">Download All Reports (PDF)</span>
-                            <span class="text-[11px] opacity-85">One combined PDF with all four reports</span>
-                        </button>
-
-                        <div class="my-1.5 border-t border-border"></div>
-
                         <button
                             type="button"
                             role="menuitem"
@@ -332,11 +319,41 @@
             let pollTimer = null;
             let lastRequest = null;
 
+            function positionMenu() {
+                if (!menu || !toggleBtn) return;
+                const rect = toggleBtn.getBoundingClientRect();
+                const vw = window.innerWidth;
+                const margin = 12;
+                const width = Math.min(264, vw - margin * 2);
+                let left = rect.right - width;
+                if (left < margin) {
+                    left = Math.min(rect.left, vw - width - margin);
+                }
+                left = Math.max(margin, Math.min(left, vw - width - margin));
+                menu.style.width = width + 'px';
+                menu.style.left = left + 'px';
+                menu.style.top = (rect.bottom + 6) + 'px';
+            }
+
             function setMenuOpen(open) {
                 if (!menu || !toggleBtn) return;
+                if (open) {
+                    positionMenu();
+                }
                 menu.classList.toggle('hidden', !open);
                 toggleBtn.setAttribute('aria-expanded', String(open));
             }
+
+            window.addEventListener('resize', function () {
+                if (menu && !menu.classList.contains('hidden')) {
+                    positionMenu();
+                }
+            });
+            window.addEventListener('scroll', function () {
+                if (menu && !menu.classList.contains('hidden')) {
+                    positionMenu();
+                }
+            }, true);
 
             function triggerDownload(url, fileName) {
                 const a = document.createElement('a');

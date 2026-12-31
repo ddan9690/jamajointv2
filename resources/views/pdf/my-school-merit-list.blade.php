@@ -9,31 +9,34 @@
 
     @php
         $paperCount = count($papers ?? []);
+        $fixedPct = 4 + 9 + 13 + 5 + 7 + 8; // #, Adm, Stream, Gnd, Avg, Ov Pos = 46%
+        $paperWidth = $paperCount > 0 ? min(9.0, 28.0 / $paperCount) : 0;
+        $papersTotal = $paperWidth * $paperCount;
+        $nameWidth = max(20.0, 100.0 - $fixedPct - $papersTotal);
         $tableClass = $paperCount >= 7 ? 'dense' : 'compact';
     @endphp
 
     <table class="data-table {{ $tableClass }}">
         <thead>
             <tr>
-                <th class="text-center" style="width: 24px;">#</th>
-                <th style="width: 48px;">Adm</th>
-                <th>Name</th>
-                <th style="width: 58px;">Stream</th>
-                <th class="text-center" style="width: 24px;">Gnd</th>
+                <th class="text-center" style="width: 4%;">#</th>
+                <th style="width: 9%;">Adm</th>
+                <th style="width: {{ number_format($nameWidth, 2, '.', '') }}%;">Name</th>
+                <th style="width: 13%;">Stream</th>
+                <th class="text-center" style="width: 5%;">Gnd</th>
                 @foreach($papers as $paper)
-                    <th class="text-right" style="width: 32px;">{{ $paper['code'] ?: $paper['name'] }}</th>
+                    <th class="text-right" style="width: {{ number_format($paperWidth, 2, '.', '') }}%;">{{ $paper['code'] ?: $paper['name'] }}</th>
                 @endforeach
-                <th class="text-right" style="width: 30px;">Avg</th>
-                <th class="text-center" style="width: 28px;">Grd</th>
-                <th class="text-center" style="width: 34px;">Ov Pos</th>
+                <th class="text-right" style="width: 7%;">Avg</th>
+                <th class="text-center" style="width: 8%;">Ov Pos</th>
             </tr>
         </thead>
         <tbody>
             @forelse($rows as $student)
-                <tr class="{{ ($student['position'] ?? null) === 1 ? 'top-row' : '' }}">
-                    <td class="text-center muted">{{ number_format((int) $student['row_num']) }}</td>
+                <tr>
+                    <td class="text-center">{{ number_format((int) $student['row_num']) }}</td>
                     <td class="nowrap">{{ $student['adm'] }}</td>
-                    <td class="font-bold">{{ $student['name'] }}</td>
+                    <td>{{ $student['name'] }}</td>
                     <td>{{ $student['stream'] ?: '—' }}</td>
                     <td class="text-center">{{ $student['gender'] ?: '—' }}</td>
                     @foreach($papers as $paper)
@@ -43,16 +46,19 @@
                         <td class="text-right">{{ $raw !== null ? $raw : '—' }}</td>
                     @endforeach
                     <td class="text-right font-bold">{{ $student['avg'] }}</td>
-                    <td class="text-center grade-pill">{{ $student['grade'] ?? '—' }}</td>
-                    <td class="pos-col">{{ number_format((int) $student['position']) }}</td>
+                    <td class="text-center font-bold">{{ number_format((int) $student['position']) }}</td>
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ 8 + $paperCount }}" class="empty-state">
+                    <td colspan="{{ 7 + $paperCount }}" class="empty-state">
                         No eligible students with complete marks were found for this school.
                     </td>
                 </tr>
             @endforelse
         </tbody>
     </table>
+
+    @if(!empty($showGeneratedDate))
+        @include('pdf.partials.generated-date', ['generatedDate' => $header['generated_date']])
+    @endif
 @endsection

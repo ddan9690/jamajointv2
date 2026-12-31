@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <style>
         @page {
-            margin: 10mm 8mm 13mm 8mm;
+            margin: 10mm 9mm 14mm 9mm;
         }
 
         * {
@@ -12,19 +12,20 @@
         }
 
         body {
-            font-family: "DejaVu Sans", sans-serif;
-            font-size: 8px;
-            line-height: 1.28;
-            color: #111827;
+            font-family: Helvetica, Arial, sans-serif;
+            font-size: 9px;
+            line-height: 1.3;
+            color: #111111;
+            background-color: #ffffff;
             margin: 0;
             padding: 0;
         }
 
         .report-header {
             text-align: center;
-            border-bottom: 1.5px solid #1e293b;
+            border-bottom: 1.5px solid #111111;
             padding-bottom: 6px;
-            margin-bottom: 9px;
+            margin-bottom: 10px;
         }
 
         .report-logo {
@@ -38,87 +39,89 @@
 
         .report-exam-name {
             font-size: 13px;
-            font-weight: 700;
-            letter-spacing: 0.4px;
-            color: #0f172a;
+            font-weight: bold;
+            letter-spacing: 0.3px;
+            color: #000000;
             margin: 0 0 2px 0;
         }
 
         .report-subtitle {
-            font-size: 9px;
-            font-weight: 600;
-            color: #334155;
+            font-size: 9.5px;
+            font-weight: bold;
+            color: #222222;
             margin: 0 0 2px 0;
         }
 
         .report-title {
             font-size: 10px;
-            font-weight: 700;
-            color: #1d4ed8;
-            letter-spacing: 0.5px;
-            margin: 0;
+            font-weight: bold;
+            color: #000000;
+            letter-spacing: 0.4px;
+            margin: 2px 0 0 0;
         }
 
         .report-meta {
-            font-size: 7px;
-            color: #64748b;
+            font-size: 8px;
+            color: #444444;
             margin-top: 3px;
         }
 
         .section-heading {
-            font-size: 8.5px;
-            font-weight: 700;
+            font-size: 9px;
+            font-weight: bold;
             text-transform: uppercase;
-            letter-spacing: 0.4px;
-            color: #0f172a;
-            background-color: #f1f5f9;
-            border-left: 3px solid #1d4ed8;
-            padding: 3px 6px;
-            margin: 9px 0 4px 0;
+            letter-spacing: 0.3px;
+            color: #000000;
+            background-color: #f3f4f6;
+            border-left: 3px solid #111111;
+            padding: 4px 7px;
+            margin: 12px 0 5px 0;
         }
 
         .summary-grid {
             width: 100%;
             border-collapse: separate;
             border-spacing: 6px 0;
-            margin: 6px -6px 8px -6px;
+            margin: 6px -6px 10px -6px;
         }
 
         .summary-card {
-            border: 1px solid #cbd5e1;
-            background-color: #f8fafc;
-            padding: 6px 8px;
+            border: 0.75px solid #9ca3af;
+            background-color: #ffffff;
+            padding: 7px 10px;
             text-align: center;
-            vertical-align: top;
+            vertical-align: middle;
         }
 
         .summary-label {
-            font-size: 7px;
-            font-weight: 700;
+            font-size: 7.5px;
+            font-weight: bold;
             text-transform: uppercase;
-            color: #64748b;
-            margin-bottom: 2px;
+            color: #444444;
+            margin-bottom: 3px;
         }
 
         .summary-value {
             font-size: 13px;
-            font-weight: 700;
-            color: #0f172a;
+            font-weight: bold;
+            color: #000000;
         }
 
         table.data-table {
             width: 100%;
+            table-layout: fixed;
             border-collapse: collapse;
-            margin-bottom: 6px;
-            font-size: 7.5px;
+            margin-bottom: 8px;
+            font-size: 8.5px;
+            background-color: #ffffff;
         }
 
         table.data-table.compact {
-            font-size: 6.8px;
+            font-size: 8px;
         }
 
         table.data-table.dense {
-            font-size: 6.4px;
+            font-size: 7.3px;
         }
 
         table.data-table thead {
@@ -134,59 +137,57 @@
         }
 
         table.data-table th {
-            background-color: #1e293b;
+            background-color: #1f2937;
             color: #ffffff;
-            font-weight: 700;
-            padding: 3.5px 3px;
-            border: 0.5px solid #334155;
+            font-weight: bold;
+            padding: 4px 4px;
+            border: 0.5px solid #1f2937;
             text-align: left;
             vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         table.data-table td {
-            padding: 2.5px 3px;
-            border: 0.5px solid #cbd5e1;
+            padding: 3.5px 4px;
+            border-top: 0.5px solid #d1d5db;
+            border-bottom: 0.5px solid #d1d5db;
+            border-left: 0.5px solid #e5e7eb;
+            border-right: 0.5px solid #e5e7eb;
+            background-color: #ffffff;
+            color: #111111;
             vertical-align: middle;
-        }
-
-        table.data-table tbody tr:nth-child(even) {
-            background-color: #f8fafc;
-        }
-
-        table.data-table tbody tr.top-row {
-            background-color: #ecfdf5;
+            word-wrap: break-word;
+            overflow-wrap: break-word;
         }
 
         table.data-table tr.overall-row td {
-            background-color: #e2e8f0;
-            font-weight: 700;
-            border-top: 1.5px solid #334155;
-            color: #0f172a;
+            background-color: #f3f4f6;
+            font-weight: bold;
+            border-top: 1.25px solid #111111;
+            border-bottom: 1.25px solid #111111;
+            color: #000000;
         }
 
         .text-left { text-align: left !important; }
         .text-center { text-align: center !important; }
         .text-right { text-align: right !important; }
-        .font-bold { font-weight: 700; }
+        .font-bold { font-weight: bold; }
         .nowrap { white-space: nowrap; }
-        .muted { color: #64748b; }
 
-        .grade-pill {
-            font-weight: 700;
-            color: #1d4ed8;
-        }
-
-        .pos-col {
-            background-color: #eff6ff;
-            font-weight: 700;
-            color: #1e3a8a;
-            text-align: center;
+        .generated-date {
+            margin-top: 10px;
+            text-align: right;
+            font-size: 8px;
+            font-style: italic;
+            color: #4b5563;
+            page-break-inside: avoid;
         }
 
         .empty-state {
             text-align: center;
-            color: #64748b;
-            padding: 16px 8px;
+            color: #4b5563;
+            padding: 14px 8px;
             font-style: italic;
         }
     </style>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import axios from 'axios';
 import {
     AlertCircle,
@@ -6,7 +6,6 @@ import {
     CheckCircle2,
     ChevronDown,
     Download,
-    FileStack,
     Loader2,
     RefreshCw,
     School,
@@ -21,40 +20,28 @@ const buildOptions = (exam) => {
 
     return [
         {
-            key: 'all_reports',
-            label: 'Download All Reports (PDF)',
-            description: 'One combined PDF with all four reports',
-            url: `${base}/all`,
-            icon: FileStack,
-            prominent: true,
-        },
-        {
             key: 'school_ranking',
             label: 'School Ranking (PDF)',
             url: `${base}/school-ranking`,
             icon: Trophy,
-            prominent: false,
         },
         {
             key: 'my_school',
             label: 'My School Results (PDF)',
             url: `${base}/my-school`,
             icon: School,
-            prominent: false,
         },
         {
             key: 'overall_students',
             label: 'Overall Student Ranking (PDF)',
             url: `${base}/overall-students`,
             icon: Users,
-            prominent: false,
         },
         {
             key: 'top_students',
             label: 'Top Students (PDF)',
             url: `${base}/top-students`,
             icon: Award,
-            prominent: false,
         },
     ];
 };
@@ -87,10 +74,50 @@ export default function DownloadResultsMenu({ exam }) {
     });
 
     const menuRef = useRef(null);
+    const buttonRef = useRef(null);
+    const dropdownRef = useRef(null);
     const pollTimerRef = useRef(null);
     const inFlightRef = useRef(false);
+    const [menuStyle, setMenuStyle] = useState(null);
 
     const options = buildOptions(exam);
+
+    const updateMenuPosition = useCallback(() => {
+        const btn = buttonRef.current;
+        if (!btn) return;
+
+        const rect = btn.getBoundingClientRect();
+        const viewportWidth = window.innerWidth;
+        const margin = 12;
+        const desiredWidth = Math.min(264, viewportWidth - margin * 2);
+
+        // Prefer right-aligned to the trigger button, clamped strictly inside the viewport
+        let left = rect.right - desiredWidth;
+        if (left < margin) {
+            left = Math.min(rect.left, viewportWidth - desiredWidth - margin);
+        }
+        left = Math.max(margin, Math.min(left, viewportWidth - desiredWidth - margin));
+
+        const top = rect.bottom + 6;
+        setMenuStyle({
+            position: 'fixed',
+            top: `${top}px`,
+            left: `${left}px`,
+            width: `${desiredWidth}px`,
+        });
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!menuOpen) return;
+        updateMenuPosition();
+
+        window.addEventListener('resize', updateMenuPosition);
+        window.addEventListener('scroll', updateMenuPosition, true);
+        return () => {
+            window.removeEventListener('resize', updateMenuPosition);
+            window.removeEventListener('scroll', updateMenuPosition, true);
+        };
+    }, [menuOpen, updateMenuPosition]);
 
     useEffect(() => {
         function handleClickOutside(event) {
@@ -280,6 +307,7 @@ export default function DownloadResultsMenu({ exam }) {
         <>
             <div ref={menuRef} className="relative inline-block">
                 <Button
+                    ref={buttonRef}
                     type="button"
                     onClick={() => setMenuOpen((prev) => !prev)}
                     disabled={isBusy}
@@ -298,40 +326,25 @@ export default function DownloadResultsMenu({ exam }) {
 
                 {menuOpen && (
                     <div
+                        ref={dropdownRef}
                         role="menu"
                         aria-label="Download Results options"
-                        className="absolute right-0 z-50 mt-1.5 w-72 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border bg-card p-1.5 text-card-foreground shadow-lg"
+                        style={menuStyle ?? undefined}
+                        className="z-50 overflow-hidden rounded-lg border bg-card p-1.5 text-card-foreground shadow-lg"
                     >
-                        {options.map((option, index) => {
+                        {options.map((option) => {
                             const Icon = option.icon;
                             return (
-                                <div key={option.key}>
-                                    <button
-                                        type="button"
-                                        role="menuitem"
-                                        onClick={() => startGeneration(option)}
-                                        className={`flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors ${
-                                            option.prominent
-                                                ? 'bg-primary text-primary-foreground hover:bg-primary/90'
-                                                : 'text-foreground hover:bg-accent hover:text-accent-foreground'
-                                        }`}
-                                    >
-                                        <Icon className="mt-0.5 size-4 shrink-0" />
-                                        <span className="min-w-0">
-                                            <span className="block text-xs font-semibold sm:text-sm">
-                                                {option.label}
-                                            </span>
-                                            {option.description && (
-                                                <span className="block text-[11px] opacity-85">
-                                                    {option.description}
-                                                </span>
-                                            )}
-                                        </span>
-                                    </button>
-                                    {index === 0 && (
-                                        <div className="my-1.5 border-t border-border" />
-                                    )}
-                                </div>
+                                <button
+                                    key={option.key}
+                                    type="button"
+                                    role="menuitem"
+                                    onClick={() => startGeneration(option)}
+                                    className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-xs font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground sm:text-sm"
+                                >
+                                    <Icon className="size-4 shrink-0 text-muted-foreground" />
+                                    <span className="min-w-0 truncate">{option.label}</span>
+                                </button>
                             );
                         })}
                     </div>

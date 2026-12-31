@@ -16,6 +16,10 @@ class User extends Authenticatable
         'phone',
         'email',
         'password',
+        'password_reset_otp',
+        'password_reset_otp_expires_at',
+        'password_reset_otp_attempts',
+        'password_reset_otp_verified_at',
         'role',
         'status',
         'last_login_at',
@@ -23,7 +27,13 @@ class User extends Authenticatable
         'last_active_at',
     ];
 
-    protected $hidden = ['password', 'remember_token', 'email_otp', 'phone_otp'];
+    protected $hidden = [
+        'password',
+        'password_reset_otp',
+        'remember_token',
+        'email_otp',
+        'phone_otp',
+    ];
 
     protected function casts(): array
     {
@@ -31,6 +41,9 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'email_otp_expires_at' => 'datetime',
             'phone_otp_expires_at' => 'datetime',
+            'password_reset_otp_expires_at' => 'datetime',
+            'password_reset_otp_verified_at' => 'datetime',
+            'password_reset_otp_attempts' => 'integer',
             'last_login_at' => 'datetime',
             'last_active_at' => 'datetime',
             'password' => 'hashed',

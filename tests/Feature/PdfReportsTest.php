@@ -6,6 +6,7 @@ use App\Models\AcademicYear;
 use App\Models\County;
 use App\Models\Exam;
 use App\Models\ExamPaper;
+use App\Models\ExamResultSnapshot;
 use App\Models\Form;
 use App\Models\Grading;
 use App\Models\GradingSystem;
@@ -17,8 +18,8 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\SubjectPaper;
 use App\Models\User;
-use App\Services\ExamResultSnapshotService;
 use App\Services\Pdf\PdfBrandingService;
+use App\Services\Pdf\PdfReportDataService;
 use App\Services\Pdf\PdfReportStorageService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -113,7 +114,6 @@ class PdfReportsTest extends TestCase
             'status' => 'active',
         ]);
 
-        // Store a tiny valid 1x1 PNG logo on public disk
         $tinyPng = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
         Storage::disk('public')->put('exam-logos/spark-logo.png', $tinyPng);
 
@@ -150,8 +150,6 @@ class PdfReportsTest extends TestCase
             ['exam_id' => $this->exam->id, 'exam_paper_id' => $this->paper1->id, 'student_id' => $s3->id, 'score' => 50, 'created_at' => now(), 'updated_at' => now()],
             ['exam_id' => $this->exam->id, 'exam_paper_id' => $this->paper2->id, 'student_id' => $s3->id, 'score' => 54, 'created_at' => now(), 'updated_at' => now()],
         ]);
-
-        app(ExamResultSnapshotService::class)->build($this->exam->id, null, 'test_seed');
     }
 
     private function pdfBase(): string
@@ -159,12 +157,16 @@ class PdfReportsTest extends TestCase
         return "/exams/{$this->exam->id}/{$this->exam->slug}/results/pdf";
     }
 
-    public function test_logo_resolution_returns_data_uri_when_present_and_null_when_missing(): void
+    public function test_logo_and_header_omit_grading_and_snapshot_metadata(): void
     {
         $branding = app(PdfBrandingService::class);
-        $uri = $branding->resolveLogoDataUri($this->exam);
-        $this->assertNotNull($uri);
-        $this->assertStringStartsWith('data:image/png;base64,', $uri);
+        $header = $branding->buildHeaderContext($this->exam, 'SCHOOL RANKING REPORT');
+
+        $this->assertNotNull($header['logo_data_uri']);
+        $this->assertStringStartsWith('data:image/png;base64,', $header['logo_data_uri']);
+        $this->assertArrayNotHasKey('grading_system', $header);
+        $this->assertArrayNotHasKey('snapshot_version', $header);
+        $this->assertSame(now()->format('j F Y'), $header['generated_date']);
 
         $this->exam->exam_logo = 'exam-logos/does-not-exist.png';
         $this->assertNull($branding->resolveLogoDataUri($this->exam));
@@ -176,102 +178,98 @@ class PdfReportsTest extends TestCase
         $this->assertNull($branding->resolveLogoDataUri($this->exam));
     }
 
-    public function test_results_index_dropdown_has_exact_order_and_no_zip_option(): void
+    public function test_results_index_dropdown_contains_only_individual_pdf_options(): void
     {
         $res = $this->actingAs($this->alphaTeacher)
             ->get("/exams/{$this->exam->id}/{$this->exam->slug}/results")
             ->assertOk();
 
         $html = $res->getContent();
-        $posAll = strpos($html, 'Download All Reports (PDF)');
+        $this->assertStringNotContainsString('Download All Reports (PDF)', $html);
+        $this->assertStringNotContainsString('ZIP', strtoupper($html));
+
         $posSchools = strpos($html, 'School Ranking (PDF)');
         $posMySchool = strpos($html, 'My School Results (PDF)');
         $posOverall = strpos($html, 'Overall Student Ranking (PDF)');
         $posTop = strpos($html, 'Top Students (PDF)');
 
-        $this->assertNotFalse($posAll);
         $this->assertNotFalse($posSchools);
         $this->assertNotFalse($posMySchool);
         $this->assertNotFalse($posOverall);
         $this->assertNotFalse($posTop);
 
-        $this->assertTrue($posAll < $posSchools);
         $this->assertTrue($posSchools < $posMySchool);
         $this->assertTrue($posMySchool < $posOverall);
         $this->assertTrue($posOverall < $posTop);
-        $this->assertStringNotContainsString('ZIP', strtoupper($html));
     }
 
-    public function test_all_four_standalone_pdfs_and_combined_mixed_orientation_pdf_generate_cleanly(): void
+    public function test_all_four_individual_pdfs_render_with_expected_orientations_without_snapshots(): void
     {
-        // 1. Standalone School Ranking PDF
+        // Ensure zero snapshots exist: PDF generation must work strictly from live data
+        ExamResultSnapshot::where('exam_id', $this->exam->id)->delete();
+
+        // 1. School Ranking PDF -> Portrait
         $sr = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertOk();
         $sr->assertJsonPath('status', 'completed')->assertJsonPath('progress', 100);
-        $srDownload = $this->actingAs($this->alphaTeacher)->get($sr->json('download_url'))->assertOk();
-        $srDownload->assertHeader('Content-Type', 'application/pdf');
         $srFile = app(PdfReportStorageService::class)->absolutePath(PdfReportGeneration::findOrFail($sr->json('id'))->file_path);
         $this->assertStringStartsWith('%PDF-', (string) file_get_contents($srFile));
+        $fpdiSr = new Fpdi();
+        $fpdiSr->setSourceFile($srFile);
+        $this->assertSame('P', $fpdiSr->getTemplateSize($fpdiSr->importPage(1))['orientation']);
 
-        // 2. Standalone My School Results PDF (ignores spoofed school_id)
+        // 2. My School Results PDF -> Portrait summary + Landscape merit list
         $ms = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/my-school?school_id={$this->beta->id}")->assertOk();
         $ms->assertJsonPath('status', 'completed');
         $msGen = PdfReportGeneration::findOrFail($ms->json('id'));
         $this->assertSame($this->alpha->id, $msGen->school_id);
-        $this->assertGreaterThanOrEqual(3, $msGen->page_count); // Summary + Detailed Streams + Merit List
+        $msFile = app(PdfReportStorageService::class)->absolutePath($msGen->file_path);
+        $fpdiMs = new Fpdi();
+        $msPages = $fpdiMs->setSourceFile($msFile);
+        $this->assertGreaterThanOrEqual(2, $msPages);
+        $this->assertSame('P', $fpdiMs->getTemplateSize($fpdiMs->importPage(1))['orientation']);
+        $this->assertSame('L', $fpdiMs->getTemplateSize($fpdiMs->importPage($msPages))['orientation']);
 
-        // 3. Standalone Overall Student Ranking PDF (mandatory landscape)
+        // 3. Overall Student Ranking PDF -> Landscape mandatory
         $os = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/overall-students")->assertOk();
         $os->assertJsonPath('status', 'completed');
         $osFile = app(PdfReportStorageService::class)->absolutePath(PdfReportGeneration::findOrFail($os->json('id'))->file_path);
-        $fpdi = new Fpdi();
-        $osPageCount = $fpdi->setSourceFile($osFile);
-        $this->assertGreaterThanOrEqual(1, $osPageCount);
-        $osSize = $fpdi->getTemplateSize($fpdi->importPage(1));
-        $this->assertSame('L', $osSize['orientation']);
+        $fpdiOs = new Fpdi();
+        $fpdiOs->setSourceFile($osFile);
+        $this->assertSame('L', $fpdiOs->getTemplateSize($fpdiOs->importPage(1))['orientation']);
 
-        // 4. Standalone Top Students PDF
+        // 4. Top Students PDF -> Landscape
         $ts = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/top-students")->assertOk();
         $ts->assertJsonPath('status', 'completed');
-        $this->assertGreaterThanOrEqual(3, (int) $ts->json('page_count')); // Top 50, Top 20 M, Top 20 F
+        $tsFile = app(PdfReportStorageService::class)->absolutePath(PdfReportGeneration::findOrFail($ts->json('id'))->file_path);
+        $fpdiTs = new Fpdi();
+        $this->assertGreaterThanOrEqual(3, $fpdiTs->setSourceFile($tsFile));
+        $this->assertSame('L', $fpdiTs->getTemplateSize($fpdiTs->importPage(1))['orientation']);
 
-        // 5. Combined "Download All Reports (PDF)" — ONE single PDF containing mixed Portrait + Landscape pages!
-        $all = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/all")->assertOk();
-        $all->assertJsonPath('status', 'completed')->assertJsonPath('report_type', PdfReportGeneration::TYPE_ALL_REPORTS);
-        $this->assertStringEndsWith('.pdf', (string) $all->json('file_name'));
-
-        $allDownload = $this->actingAs($this->alphaTeacher)->get($all->json('download_url'))->assertOk();
-        $allDownload->assertHeader('Content-Type', 'application/pdf');
-
-        $allFile = app(PdfReportStorageService::class)->absolutePath(PdfReportGeneration::findOrFail($all->json('id'))->file_path);
-        $this->assertStringStartsWith('%PDF-', (string) file_get_contents($allFile));
-
-        $mergedFpdi = new Fpdi();
-        $totalPages = $mergedFpdi->setSourceFile($allFile);
-        $this->assertSame((int) $all->json('page_count'), $totalPages);
-        $this->assertGreaterThanOrEqual(7, $totalPages);
-
-        $orientations = [];
-        for ($p = 1; $p <= $totalPages; $p++) {
-            $orientations[] = $mergedFpdi->getTemplateSize($mergedFpdi->importPage($p))['orientation'];
-        }
-        $this->assertContains('P', $orientations, 'Combined PDF must contain Portrait sections.');
-        $this->assertContains('L', $orientations, 'Combined PDF must contain Landscape sections.');
+        // Confirm zero snapshots were created during PDF generation
+        $this->assertSame(0, ExamResultSnapshot::where('exam_id', $this->exam->id)->count());
     }
 
-    public function test_duplicate_request_reuse_and_invalidation_on_snapshot_bump(): void
+    public function test_pdf_reflects_live_mark_changes_immediately_without_stale_cache(): void
     {
-        $first = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertOk();
-        $second = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertOk();
-        $this->assertSame($first->json('id'), $second->json('id'));
+        $liveBefore = app(PdfReportDataService::class)->computeLiveExamData($this->exam);
+        $this->assertSame('91.0000', $liveBefore['schools'][0]['mean_score']); // Beta: (92+90)/2 = 91
 
-        // Updating a mark bumps snapshot version -> next request creates a NEW generation
+        // Update Brian Otieno's (A2) Paper 1 mark from 50 -> 100
         $student = Student::where('admission_number', 'A2')->firstOrFail();
-        $mark = Mark::where('exam_id', $this->exam->id)->where('student_id', $student->id)->firstOrFail();
-        $mark->update(['score' => 98]);
+        $mark = Mark::where('exam_id', $this->exam->id)
+            ->where('exam_paper_id', $this->paper1->id)
+            ->where('student_id', $student->id)
+            ->firstOrFail();
+        $mark->update(['score' => 100]);
 
-        $third = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertOk();
-        $this->assertNotSame($first->json('id'), $third->json('id'));
-        $this->assertGreaterThan((int) $first->json('snapshot_version'), (int) $third->json('snapshot_version'));
+        $liveAfter = app(PdfReportDataService::class)->computeLiveExamData($this->exam);
+        $alphaAfter = collect($liveAfter['schools'])->firstWhere('school_id', $this->alpha->id);
+        // Alpha: Alice=85, Brian=(100+54)/2=77 => mean = (85+77)/2 = 81.0000
+        $this->assertSame('81.0000', $alphaAfter['mean_score']);
+
+        // Requesting a new PDF creates a fresh generation reflecting live marks
+        $res = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertOk();
+        $res->assertJsonPath('status', 'completed');
     }
 
     public function test_security_ownership_token_expiry_and_cleanup(): void
@@ -281,22 +279,17 @@ class PdfReportsTest extends TestCase
         $downloadUrl = $genRes->json('download_url');
         $statusUrl = $genRes->json('status_url');
 
-        // Unauthenticated denied
         auth()->logout();
         $this->get($downloadUrl)->assertRedirect('/login');
 
-        // Non-participating teacher denied
         $this->actingAs($this->outsiderTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertForbidden();
 
-        // Another user (Beta teacher) cannot access Alpha teacher's generated report
         $this->actingAs($this->betaTeacher)->getJson($statusUrl)->assertForbidden();
         $this->actingAs($this->betaTeacher)->get($downloadUrl)->assertForbidden();
 
-        // Invalid token denied even for owner
         $badUrl = preg_replace('/token=[^&]+/', 'token=wrongtoken', $downloadUrl);
         $this->actingAs($this->alphaTeacher)->get($badUrl)->assertForbidden();
 
-        // Expired report rejected with 410 and deleted by cleanup command
         $gen = PdfReportGeneration::findOrFail($genId);
         $gen->update(['expires_at' => now()->subMinute()]);
         $this->actingAs($this->alphaTeacher)->get($downloadUrl)->assertStatus(410);
@@ -305,7 +298,6 @@ class PdfReportsTest extends TestCase
         $this->assertNull(PdfReportGeneration::find($genId));
         $this->assertFalse(app(PdfReportStorageService::class)->exists($gen->file_path));
 
-        // admins_only blocks normal teacher
         $this->exam->update(['results_visibility' => 'admins_only']);
         $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertStatus(423);
     }

@@ -20,10 +20,11 @@ class PdfBrandingService
 
     /**
      * Build shared institutional header metadata for any PDF report.
+     * Excludes grading-system and snapshot metadata per PDF reporting standards.
      */
-    public function buildHeaderContext(Exam $exam, string $reportTitle, ?int $snapshotVersion = null, ?string $schoolName = null): array
+    public function buildHeaderContext(Exam $exam, string $reportTitle, ?string $schoolName = null): array
     {
-        $exam->loadMissing(['academicYear:id,name', 'form:id,name', 'subject:id,name', 'gradingSystem:id,name']);
+        $exam->loadMissing(['academicYear:id,name', 'form:id,name', 'subject:id,name']);
 
         $year = trim((string) ($exam->academicYear?->name ?? ''));
         $form = trim((string) ($exam->form?->name ?? ''));
@@ -36,12 +37,10 @@ class PdfBrandingService
             'year' => $year,
             'form' => $form,
             'subject' => trim((string) ($exam->subject?->name ?? '')),
-            'grading_system' => trim((string) ($exam->gradingSystem?->name ?? '')),
             'school_name' => $schoolName ? trim($schoolName) : null,
             'report_title' => mb_strtoupper(trim($reportTitle)),
             'logo_data_uri' => $this->resolveLogoDataUri($exam),
-            'snapshot_version' => $snapshotVersion,
-            'generated_at' => now()->format('d M Y, H:i'),
+            'generated_date' => now()->format('j F Y'),
         ];
     }
 
@@ -56,7 +55,6 @@ class PdfBrandingService
             return null;
         }
 
-        // Reject external URLs to keep DOMPDF offline & SSRF-safe.
         if (preg_match('#^https?://#i', $logoPath) === 1) {
             return null;
         }
@@ -75,7 +73,6 @@ class PdfBrandingService
                     continue;
                 }
 
-                // Cap embedded logo size at 3 MB to avoid bloating every PDF render.
                 $size = @filesize($fullPath);
                 if ($size === false || $size <= 0 || $size > 3 * 1024 * 1024) {
                     continue;

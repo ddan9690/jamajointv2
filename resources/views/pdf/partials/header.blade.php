@@ -8,12 +8,9 @@
     @endif
     <div class="report-title">{{ $header['report_title'] }}</div>
     @if(!empty($header['school_name']))
-        <div class="report-subtitle" style="margin-top: 2px; color: #0f172a;">{{ mb_strtoupper($header['school_name']) }}</div>
+        <div class="report-subtitle" style="margin-top: 2px;">{{ mb_strtoupper($header['school_name']) }}</div>
     @endif
-    <div class="report-meta">
-        @if(!empty($header['subject']))Subject: {{ $header['subject'] }} &nbsp;|&nbsp;@endif
-        @if(!empty($header['grading_system']))Grading: {{ $header['grading_system'] }} &nbsp;|&nbsp;@endif
-        @if(!empty($header['snapshot_version']))Snapshot v{{ $header['snapshot_version'] }} &nbsp;|&nbsp;@endif
-        Generated: {{ $header['generated_at'] }}
-    </div>
+    @if(!empty($header['subject']))
+        <div class="report-meta">Subject: {{ $header['subject'] }}</div>
+    @endif
 </div>

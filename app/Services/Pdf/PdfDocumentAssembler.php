@@ -15,7 +15,7 @@ class PdfDocumentAssembler
 
     /**
      * Render a Blade view with DomPDF to a temporary PDF file on the private disk.
-     * Remote URL fetching and inline PHP are disabled for security and speed.
+     * Uses conventional Helvetica font for crisp formal black-and-white output and fast rendering.
      */
     public function renderViewToTemp(
         string $view,
@@ -32,7 +32,7 @@ class PdfDocumentAssembler
                 'isPhpEnabled' => false,
                 'isHtml5ParserEnabled' => true,
                 'isFontSubsettingEnabled' => true,
-                'defaultFont' => 'DejaVu Sans',
+                'defaultFont' => 'Helvetica',
                 'dpi' => 96,
             ]);
 
@@ -51,7 +51,7 @@ class PdfDocumentAssembler
     /**
      * Merge one or more PDF segments with FPDI while preserving each page's exact
      * orientation (portrait/landscape) and size, and stamp continuous "Page X of Y"
-     * footers across the entire document.
+     * footers in neutral black-and-white styling across the entire document.
      *
      * @param  array<int, string>  $partPaths
      */
@@ -74,7 +74,6 @@ class PdfDocumentAssembler
         $fpdi->SetAutoPageBreak(false);
         $fpdi->SetCreator('JamaJoint Examination System');
 
-        // Pass 1: count total pages accurately across all segments before stamping
         $pageSources = [];
         foreach ($validParts as $partPath) {
             $count = $fpdi->setSourceFile($partPath);
@@ -88,7 +87,6 @@ class PdfDocumentAssembler
             throw new RuntimeException('Rendered PDF contained zero pages.');
         }
 
-        // Re-instantiate cleanly for output pass with exact continuous "Page X of Y"
         unset($fpdi);
         $fpdi = new Fpdi();
         $fpdi->SetMargins(0, 0, 0);
@@ -114,17 +112,16 @@ class PdfDocumentAssembler
             $fpdi->AddPage($orientation, [$width, $height]);
             $fpdi->useTemplate($templateId, 0, 0, $width, $height);
 
-            // Consistent footer rule & continuous page numbering across mixed orientations
             $lineY = $height - 10.5;
             $textY = $height - 8.2;
-            $marginX = 8.0;
+            $marginX = 9.0;
 
-            $fpdi->SetDrawColor(210, 214, 220);
+            $fpdi->SetDrawColor(180, 180, 180);
             $fpdi->SetLineWidth(0.2);
             $fpdi->Line($marginX, $lineY, $width - $marginX, $lineY);
 
             $fpdi->SetFont('Helvetica', '', 7.5);
-            $fpdi->SetTextColor(100, 116, 139);
+            $fpdi->SetTextColor(65, 65, 65);
 
             if ($safeFooterLeft !== '') {
                 $maxLeftWidth = max(40.0, $width - ($marginX * 2) - 42.0);

@@ -11,35 +11,40 @@ class LoginController extends Controller
 {
     public function create()
     {
-        return Inertia::render('Auth/Login');
+        return Inertia::render('Auth/Login', [
+            'status' => session('status'),
+        ]);
     }
 
     public function store(Request $request)
     {
-        // Normalize the phone number input to match db format (e.g. 254711317235)
-        $request->merge(['phone' => $this->formatPhone((string) $request->phone)]);
+        $request->merge([
+            'email' => mb_strtolower(trim((string) $request->input('email', ''))),
+        ]);
 
         $credentials = $request->validate([
-            'phone' => ['required', 'regex:/^254[17]\d{8}$/'],
-            'password' => ['required'],
+            'email' => ['required', 'string', 'email'],
+            'password' => ['required', 'string'],
         ], [
-            'phone.required' => 'Please enter your phone number.',
-            'phone.regex' => 'Please enter a valid Kenyan phone number (e.g., 0711317235).',
+            'email.required' => 'Please enter your email address.',
+            'email.email' => 'Please enter a valid email address.',
+            'password.required' => 'Please enter your password.',
         ]);
 
         $authCredentials = [
-            'phone' => $credentials['phone'],
+            'email' => $credentials['email'],
             'password' => $credentials['password'],
             'status' => 'active',
         ];
 
         if (! Auth::attempt($authCredentials, $request->boolean('remember'))) {
-            return back()->withErrors(['phone' => 'Invalid phone number or password, or the account is not active.']);
+            return back()
+                ->withInput($request->only('email', 'remember'))
+                ->withErrors(['email' => 'Invalid email or password.']);
         }
 
         $request->session()->regenerate();
 
-        // Update login tracking metadata
         $request->user()->update([
             'last_login_at' => now(),
             'last_login_ip' => $request->ip(),
@@ -57,20 +62,5 @@ class LoginController extends Controller
         $request->session()->regenerateToken();
 
         return redirect('/login');
-    }
-
-    private function formatPhone(string $phone): string
-    {
-        $digits = preg_replace('/\D/', '', $phone);
-
-        if (str_starts_with($digits, '254')) {
-            return $digits;
-        }
-
-        if (str_starts_with($digits, '0')) {
-            $digits = ltrim($digits, '0');
-        }
-
-        return '254' . $digits;
     }
 }

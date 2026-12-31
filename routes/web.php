@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetOtpController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExamAdminController;
@@ -38,6 +39,16 @@ Route::middleware('guest')->group(function () {
 
     Route::get('/register', [RegisterController::class, 'create'])->name('register');
     Route::post('/register', [RegisterController::class, 'store']);
+
+    Route::get('/forgot-password', [PasswordResetOtpController::class, 'showForgotForm'])->name('password.request');
+    Route::post('/forgot-password', [PasswordResetOtpController::class, 'sendOtp'])->name('password.email');
+
+    Route::get('/verify-otp', [PasswordResetOtpController::class, 'showVerifyForm'])->name('password.otp.verify.form');
+    Route::post('/verify-otp', [PasswordResetOtpController::class, 'verifyOtp'])->name('password.otp.verify');
+    Route::post('/resend-otp', [PasswordResetOtpController::class, 'resendOtp'])->name('password.otp.resend');
+
+    Route::get('/reset-password', [PasswordResetOtpController::class, 'showResetForm'])->name('password.reset.form');
+    Route::post('/reset-password', [PasswordResetOtpController::class, 'resetPassword'])->name('password.update.otp');
 });
 
 /*

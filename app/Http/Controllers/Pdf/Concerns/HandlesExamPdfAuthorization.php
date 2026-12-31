@@ -15,7 +15,7 @@ trait HandlesExamPdfAuthorization
     {
         $exam = Exam::where('id', $id)
             ->where('slug', $slug)
-            ->with(['academicYear:id,name', 'form:id,name', 'subject:id,name', 'gradingSystem:id,name'])
+            ->with(['academicYear:id,name', 'form:id,name', 'subject:id,name'])
             ->firstOrFail();
 
         /** @var User $user */
@@ -69,7 +69,6 @@ trait HandlesExamPdfAuthorization
         return response()->json([
             'id' => $generation->id,
             'report_type' => $generation->report_type,
-            'snapshot_version' => $generation->snapshot_version,
             'status' => $generation->status,
             'progress' => (int) $generation->progress,
             'stage' => $generation->stage ?? 'Preparing...',

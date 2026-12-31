@@ -9,6 +9,12 @@ use App\Http\Controllers\ExamPaperController;
 use App\Http\Controllers\ExamSchoolController;
 use App\Http\Controllers\GradingSystemController;
 use App\Http\Controllers\MarkEntryController;
+use App\Http\Controllers\Pdf\AllReportsPdfController;
+use App\Http\Controllers\Pdf\MySchoolResultsPdfController;
+use App\Http\Controllers\Pdf\OverallStudentRankingPdfController;
+use App\Http\Controllers\Pdf\PdfReportStatusController;
+use App\Http\Controllers\Pdf\SchoolRankingPdfController;
+use App\Http\Controllers\Pdf\TopStudentsPdfController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ResultsController;
 use App\Http\Controllers\SchoolController;
@@ -108,6 +114,19 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/{slug}/results/top-students/data', [ResultsController::class, 'topStudentsData'])->name('results.top-students.data');
         Route::get('/{id}/{slug}/results/my-school', [ResultsController::class, 'mySchoolResults'])->name('results.my-school');
         Route::get('/{id}/{slug}/results/my-school/data', [ResultsController::class, 'mySchoolResultsData'])->name('results.my-school.data');
+
+        // PDF report generation & secure downloads (single combined PDF + 4 standalone PDFs)
+        Route::prefix('/{id}/{slug}/results/pdf')->name('results.pdf.')->group(function () {
+            Route::post('/all', AllReportsPdfController::class)->name('all');
+            Route::post('/school-ranking', SchoolRankingPdfController::class)->name('school-ranking');
+            Route::post('/my-school', MySchoolResultsPdfController::class)->name('my-school');
+            Route::post('/overall-students', OverallStudentRankingPdfController::class)->name('overall-students');
+            Route::post('/top-students', TopStudentsPdfController::class)->name('top-students');
+            Route::get('/generations/{generation}/status', [PdfReportStatusController::class, 'status'])->whereUuid('generation')->name('status');
+            Route::get('/generations/{generation}/download', [PdfReportStatusController::class, 'download'])->whereUuid('generation')->name('download');
+            Route::post('/generations/{generation}/retry', [PdfReportStatusController::class, 'retry'])->whereUuid('generation')->name('retry');
+        });
+
         Route::get('/{id}/{slug}/processing', [ResultsController::class, 'processing'])->name('processing');
     });
 

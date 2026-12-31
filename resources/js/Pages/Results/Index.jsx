@@ -8,6 +8,7 @@ import {
     Users,
 } from 'lucide-react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
+import DownloadResultsMenu from '@/Components/DownloadResultsMenu';
 import { Button } from '@/Components/ui/button';
 
 const buildReportLinks = (exam) => [
@@ -63,16 +64,20 @@ export default function Index({ exam, results = {} }) {
                         </h2>
                     </div>
 
-                    <Button
-                        asChild
-                        variant="outline"
-                        size="sm"
-                        className="h-auto shrink-0 px-2.5 py-1.5 text-xs whitespace-nowrap sm:px-3.5 sm:py-2 sm:text-sm"
-                    >
-                        <Link href="/">
-                            <ArrowLeft className="size-3.5 sm:size-4" /> Back
-                        </Link>
-                    </Button>
+                    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        <DownloadResultsMenu exam={exam} />
+
+                        <Button
+                            asChild
+                            variant="outline"
+                            size="sm"
+                            className="h-8 shrink-0 px-2.5 text-xs whitespace-nowrap sm:h-9 sm:px-3.5 sm:text-sm"
+                        >
+                            <Link href="/">
+                                <ArrowLeft className="size-3.5 sm:size-4" /> Back
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 {/* Compact Metric Cards (2 per row on mobile, auto-fit with equal space between on desktop) */}

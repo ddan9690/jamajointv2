@@ -28,23 +28,12 @@ export default function School({ exam, school, streams, backUrl }) {
                 {/* Exam details */}
                 <div className="rounded-lg border bg-card p-4 text-card-foreground">
                     <p className="text-xs uppercase tracking-wider text-muted-foreground">Exam</p>
-                    <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h2 className="font-semibold">{exam.name}</h2>
-                            <p className="text-sm text-muted-foreground">
-                                {exam.subject} · {exam.form} · {exam.year}
-                                {exam.grading_system ? ` · ${exam.grading_system}` : ''}
-                            </p>
-                        </div>
-                        <span
-                            className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${
-                                exam.status === 'published'
-                                    ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
-                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                            }`}
-                        >
-                            {exam.status === 'published' ? 'Published' : 'Draft'}
-                        </span>
+                    <div className="mt-1">
+                        <h2 className="font-semibold">{exam.name}</h2>
+                        <p className="text-sm text-muted-foreground">
+                            {exam.subject} · {exam.form} · {exam.year}
+                            {exam.grading_system ? ` · ${exam.grading_system}` : ''}
+                        </p>
                     </div>
                 </div>
 

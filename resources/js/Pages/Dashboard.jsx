@@ -29,11 +29,6 @@ function ExamCard({ exam, showStatus }) {
                 <p className="text-muted-foreground">
                     {exam.form} · {exam.year}
                 </p>
-                {exam.grading_system && (
-                    <p className="text-xs text-muted-foreground">
-                        Grading: <span className="font-medium text-foreground">{exam.grading_system}</span>
-                    </p>
-                )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

@@ -9,6 +9,7 @@ use App\Http\Controllers\ExamController;
 use App\Http\Controllers\ExamPaperController;
 use App\Http\Controllers\ExamSchoolController;
 use App\Http\Controllers\GradingSystemController;
+use App\Http\Controllers\InfoController;
 use App\Http\Controllers\MarkEntryController;
 use App\Http\Controllers\Pdf\AllReportsPdfController;
 use App\Http\Controllers\Pdf\MySchoolResultsPdfController;
@@ -26,6 +27,11 @@ use App\Http\Controllers\SubjectController;
 use App\Http\Controllers\SubjectPaperController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/about', [InfoController::class, 'about'])->name('info.about');
+Route::get('/faq', [InfoController::class, 'faq'])->name('info.faq');
+Route::get('/privacy-policy', [InfoController::class, 'privacy'])->name('info.privacy');
+Route::get('/terms', [InfoController::class, 'terms'])->name('info.terms');
 
 /*
 |--------------------------------------------------------------------------

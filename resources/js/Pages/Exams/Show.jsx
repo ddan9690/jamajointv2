@@ -189,28 +189,6 @@ export default function Show({ exam, examPapers, schools, registeredCount, filte
                         )}
                     </div>
 
-                    {/* Results visibility */}
-                    <div className="flex flex-wrap items-center justify-between gap-2 p-4">
-                        <span>
-                            Exam results are currently visible to{' '}
-                            <b>{isPublic ? 'all participating schools and teachers' : 'admins only'}</b>.
-                        </span>
-                        {canManage && (
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() =>
-                                    isPublic
-                                        ? change('results_visibility', 'admins_only', 'Hide results?', 'Only admins will see the results.', 'Results are now visible to admins only')
-                                        : change('results_visibility', 'public', 'Show results to everyone?', 'All participating schools and teachers will see the results.', 'Results are now visible to all participating schools')
-                                }
-                            >
-                                {isPublic ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                                {isPublic ? 'Make visible to admins only' : 'Make visible to all schools'}
-                            </Button>
-                        )}
-                    </div>
-
                     {/* Mark submission mode */}
                     <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                         <span>
@@ -233,6 +211,28 @@ export default function Show({ exam, examPapers, schools, registeredCount, filte
                             </Button>
                         )}
                     </div>
+
+                    {/* Results visibility */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-4">
+                        <span>
+                            Exam results are currently visible to{' '}
+                            <b>{isPublic ? 'all participating schools and teachers' : 'admins only'}</b>.
+                        </span>
+                        {canManage && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                    isPublic
+                                        ? change('results_visibility', 'admins_only', 'Hide results?', 'Only admins will see the results.', 'Results are now visible to admins only')
+                                        : change('results_visibility', 'public', 'Show results to everyone?', 'All teachers whose school participate in the exam will see the results.', 'Results are now visible to all participating schools')
+                                }
+                            >
+                                {isPublic ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                                {isPublic ? 'Make visible to admins only' : 'Make visible to all teachers whose school participate in the exam'}
+                            </Button>
+                        )}
+                    </div>
                 </div>
 
                 {/* Subject papers */}
@@ -250,7 +250,22 @@ export default function Show({ exam, examPapers, schools, registeredCount, filte
                         {canManage && examPapers.length > 0 && (
                             <div className="flex items-center gap-2">
                                 {!editingPapers ? (
-                                    <Button type="button" size="sm" variant="outline" onClick={() => setEditingPapers(true)}>
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => {
+                                            if (published) {
+                                                Swal.fire({
+                                                    icon: 'warning',
+                                                    title: 'Exam is published',
+                                                    text: 'Please unpublish the exam to manage subject paper configuration.',
+                                                });
+                                                return;
+                                            }
+                                            setEditingPapers(true);
+                                        }}
+                                    >
                                         <Pencil className="size-4" /> Change
                                     </Button>
                                 ) : (

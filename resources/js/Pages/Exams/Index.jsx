@@ -41,7 +41,7 @@ function StatusBadge({ status }) {
     );
 }
 
-function ExamCard({ exam, onEdit, onDelete }) {
+function ExamCard({ exam, canEdit, canDelete, onEdit, onDelete }) {
     const detailHref = `/exams/${exam.id}/${exam.slug}`;
 
     return (
@@ -98,37 +98,43 @@ function ExamCard({ exam, onEdit, onDelete }) {
                     </Link>
                 </Button>
 
-                <div className="flex items-center gap-1">
-                    <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-8"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onEdit(exam);
-                        }}
-                        title={`Edit ${exam.name}`}
-                        aria-label={`Edit ${exam.name}`}
-                    >
-                        <Edit className="size-4" />
-                    </Button>
+                {(canEdit || canDelete) && (
+                    <div className="flex items-center gap-1">
+                        {canEdit && (
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onEdit(exam);
+                                }}
+                                title={`Edit ${exam.name}`}
+                                aria-label={`Edit ${exam.name}`}
+                            >
+                                <Edit className="size-4" />
+                            </Button>
+                        )}
 
-                    <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onDelete(exam);
-                        }}
-                        title={`Delete ${exam.name}`}
-                        aria-label={`Delete ${exam.name}`}
-                    >
-                        <Trash2 className="size-4" />
-                    </Button>
-                </div>
+                        {canDelete && (
+                            <Button
+                                type="button"
+                                size="icon"
+                                variant="ghost"
+                                className="size-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onDelete(exam);
+                                }}
+                                title={`Delete ${exam.name}`}
+                                aria-label={`Delete ${exam.name}`}
+                            >
+                                <Trash2 className="size-4" />
+                            </Button>
+                        )}
+                    </div>
+                )}
             </div>
         </article>
     );
@@ -141,6 +147,9 @@ export default function ExamsIndex({
     subjects,
     gradingSystems,
     filters = {},
+    canCreate = false,
+    canEdit = false,
+    canDelete = false,
 }) {
     const [search, setSearch] = useState(filters.search || '');
     const [isSearching, setIsSearching] = useState(false);
@@ -238,14 +247,16 @@ export default function ExamsIndex({
                         </p>
                     </div>
 
-                    <Button
-                        type="button"
-                        onClick={() => setModal({ exam: null })}
-                        className="w-full shrink-0 sm:w-auto"
-                    >
-                        <Plus className="size-4" />
-                        Create exam
-                    </Button>
+                    {canCreate && (
+                        <Button
+                            type="button"
+                            onClick={() => setModal({ exam: null })}
+                            className="w-full shrink-0 sm:w-auto"
+                        >
+                            <Plus className="size-4" />
+                            Create exam
+                        </Button>
+                    )}
                 </div>
 
                 {/* Search Input */}
@@ -328,6 +339,8 @@ export default function ExamsIndex({
                             <ExamCard
                                 key={exam.id}
                                 exam={exam}
+                                canEdit={canEdit}
+                                canDelete={canDelete}
                                 onEdit={(selected) => setModal({ exam: selected })}
                                 onDelete={removeExam}
                             />

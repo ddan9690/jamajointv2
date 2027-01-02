@@ -96,29 +96,53 @@ class Exam extends Model
         return $schoolId !== null && $this->schools()->whereKey($schoolId)->exists();
     }
 
-    /** Super admin, or an assigned exam admin whose own school takes part. */
+    /** Super admin, or an exam_admin whose school takes part or who is explicitly assigned. */
     public function isManagedBy(User $user): bool
     {
         if ($user->isSuperAdmin()) {
             return true;
         }
 
+        if (! $user->isExamAdmin()) {
+            return false;
+        }
+
         return $this->hasSchoolId($user->school_id)
-            && $this->admins()->whereKey($user->id)->exists();
+            || $this->admins()->whereKey($user->id)->exists();
     }
 
     /* Scopes */
 
-    /** All exams for a super admin, otherwise those the user's school takes part in. */
+    /** All exams for a super admin; participating-school or assigned exams for others. */
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isSuperAdmin()) {
             return $query;
         }
 
-        return $query->whereHas(
-            'schools',
-            fn (Builder $q) => $q->where('schools.id', $user->school_id)
-        );
+        return $query->where(function (Builder $q) use ($user) {
+            $hasCondition = false;
+
+            if ($user->school_id) {
+                $q->whereHas(
+                    'schools',
+                    fn (Builder $sq) => $sq->where('schools.id', $user->school_id)
+                );
+                $hasCondition = true;
+            }
+
+            if ($user->isExamAdmin()) {
+                $method = $hasCondition ? 'orWhereHas' : 'whereHas';
+                $q->{$method}(
+                    'admins',
+                    fn (Builder $aq) => $aq->where('users.id', $user->id)
+                );
+                $hasCondition = true;
+            }
+
+            if (! $hasCondition) {
+                $q->whereRaw('1 = 0');
+            }
+        });
     }
 }

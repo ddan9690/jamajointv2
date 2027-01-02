@@ -7,7 +7,7 @@
         <thead>
             <tr>
                 <th class="text-center" style="width: 10%;">Pos</th>
-                <th style="width: 56%;">School</th>
+                <th class="text-left" style="width: 56%;">School</th>
                 <th class="text-right" style="width: 14%;">Entry</th>
                 <th class="text-right" style="width: 20%;">Mean Score</th>
             </tr>
@@ -18,7 +18,7 @@
                     <td class="text-center font-bold">
                         {{ !empty($school['has_entries']) ? $school['position'] : '—' }}
                     </td>
-                    <td>{{ $school['name'] }}</td>
+                    <td class="text-left">{{ $school['name'] }}</td>
                     <td class="text-right">{{ number_format((int) ($school['entry'] ?? 0)) }}</td>
                     <td class="text-right font-bold">{{ $school['mean_score'] ?? '0.0000' }}</td>
                 </tr>
@@ -34,7 +34,7 @@
             <tfoot>
                 <tr class="overall-row">
                     <td class="text-center">—</td>
-                    <td>OVERALL</td>
+                    <td class="text-left">OVERALL</td>
                     <td class="text-right">{{ number_format((int) ($overall['entry'] ?? 0)) }}</td>
                     <td class="text-right">{{ $overall['mean_score'] ?? '0.0000' }}</td>
                 </tr>

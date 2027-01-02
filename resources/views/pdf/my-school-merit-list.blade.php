@@ -20,9 +20,9 @@
         <thead>
             <tr>
                 <th class="text-center" style="width: 4%;">#</th>
-                <th style="width: 9%;">Adm</th>
-                <th style="width: {{ number_format($nameWidth, 2, '.', '') }}%;">Name</th>
-                <th style="width: 13%;">Stream</th>
+                <th class="text-left" style="width: 9%;">Adm</th>
+                <th class="text-left" style="width: {{ number_format($nameWidth, 2, '.', '') }}%;">Name</th>
+                <th class="text-left" style="width: 13%;">Stream</th>
                 <th class="text-center" style="width: 5%;">Gnd</th>
                 @foreach($papers as $paper)
                     <th class="text-right" style="width: {{ number_format($paperWidth, 2, '.', '') }}%;">{{ $paper['code'] ?: $paper['name'] }}</th>
@@ -35,9 +35,9 @@
             @forelse($rows as $student)
                 <tr>
                     <td class="text-center">{{ number_format((int) $student['row_num']) }}</td>
-                    <td class="nowrap">{{ $student['adm'] }}</td>
-                    <td>{{ $student['name'] }}</td>
-                    <td>{{ $student['stream'] ?: '—' }}</td>
+                    <td class="text-left nowrap">{{ $student['adm'] }}</td>
+                    <td class="text-left">{{ $student['name'] }}</td>
+                    <td class="text-left">{{ $student['stream'] ?: '—' }}</td>
                     <td class="text-center">{{ $student['gender'] ?: '—' }}</td>
                     @foreach($papers as $paper)
                         @php

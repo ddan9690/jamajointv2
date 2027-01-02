@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, usePage } from '@inertiajs/react';
-import { BarChart3, ClipboardList, PencilLine } from 'lucide-react';
+import { BarChart3, ClipboardList, PencilLine, Settings2 } from 'lucide-react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/Components/ui/button';
 
@@ -34,7 +34,7 @@ function ExamCard({ exam }) {
                 )}
             </div>
 
-            <div>
+            <div className="flex flex-wrap items-center gap-2">
                 {published ? (
                     <Button
                         asChild
@@ -48,6 +48,13 @@ function ExamCard({ exam }) {
                     <Button asChild className="h-auto px-4 py-2 whitespace-nowrap shrink-0">
                         <Link href={`${base}/marks`}>
                             <PencilLine className="size-4" /> Submit Marks
+                        </Link>
+                    </Button>
+                )}
+                {exam.can_manage && (
+                    <Button asChild variant="outline" className="h-auto px-3 py-2 whitespace-nowrap shrink-0">
+                        <Link href={base}>
+                            <Settings2 className="size-4" /> Manage Exam
                         </Link>
                     </Button>
                 )}

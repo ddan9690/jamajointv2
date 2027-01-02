@@ -62,7 +62,7 @@ export default function ExamAdminModal({ open, onClose, exam }) {
                 <DialogHeader>
                     <DialogTitle>Add exam admin</DialogTitle>
                     <DialogDescription>
-                        Search teachers from the schools registered for this exam.
+                        Search active users to assign as exam admins for this exam.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -101,7 +101,7 @@ export default function ExamAdminModal({ open, onClose, exam }) {
                     )}
 
                     {results !== null && !searching && results.length === 0 && (
-                        <p className="py-4 text-center text-sm text-muted-foreground">No teacher found.</p>
+                        <p className="py-4 text-center text-sm text-muted-foreground">No user found.</p>
                     )}
 
                     {results !== null && results.length > 0 && (

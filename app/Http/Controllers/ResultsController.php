@@ -312,7 +312,7 @@ class ResultsController extends Controller
         $exam = $this->findExam($id, $slug);
         $user = $request->user();
 
-        abort_unless($user->isSuperAdmin() || $exam->hasSchoolId($user->school_id), 403);
+        abort_unless($exam->isManagedBy($user) || $exam->hasSchoolId($user->school_id), 403);
 
         return Inertia::render('Exams/Processing', [
             'exam' => $this->examData($exam),
@@ -397,7 +397,7 @@ class ResultsController extends Controller
         $exam = $this->findExam($id, $slug);
         $user = $request->user();
 
-        abort_unless($user->isSuperAdmin() || $exam->hasSchoolId($user->school_id), 403);
+        abort_unless($exam->isManagedBy($user) || $exam->hasSchoolId($user->school_id), 403);
 
         if ($user->isTeacher() && ($exam->status !== 'published' || $exam->results_visibility === 'admins_only')) {
             return redirect()->route('exams.processing', [$exam->id, $exam->slug]);
@@ -412,19 +412,7 @@ class ResultsController extends Controller
 
     private function isAdminForExam(?User $user, Exam $exam): bool
     {
-        if (! $user) {
-            return false;
-        }
-
-        if ($user->isSuperAdmin()) {
-            return true;
-        }
-
-        if ($user->isExamAdmin() && $exam->hasSchoolId($user->school_id)) {
-            return true;
-        }
-
-        return $exam->isManagedBy($user);
+        return $user ? $exam->isManagedBy($user) : false;
     }
 
     private function findExam($id, $slug): Exam

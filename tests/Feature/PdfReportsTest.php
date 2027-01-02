@@ -252,9 +252,14 @@ class PdfReportsTest extends TestCase
     public function test_pdf_reflects_live_mark_changes_immediately_without_stale_cache(): void
     {
         $liveBefore = app(PdfReportDataService::class)->computeLiveExamData($this->exam);
-        $this->assertSame('91.0000', $liveBefore['schools'][0]['mean_score']); // Beta: (92+90)/2 = 91
+        // Beta: 1 student with 91% (A = 12 points) -> 12.0000
+        // Alpha: Alice 85% (A = 12 pts), Brian 52% (C = 6 pts) -> (12+6)/2 = 9.0000
+        // Overall: (12+12+6)/3 = 10.0000
+        $this->assertSame('12.0000', $liveBefore['schools'][0]['mean_score']);
+        $this->assertSame('9.0000', $liveBefore['schools'][1]['mean_score']);
+        $this->assertSame('10.0000', $liveBefore['overall']['mean_score']);
 
-        // Update Brian Otieno's (A2) Paper 1 mark from 50 -> 100
+        // Update Brian Otieno's (A2) Paper 1 mark from 50 -> 100 (avg 77% -> B = 9 pts)
         $student = Student::where('admission_number', 'A2')->firstOrFail();
         $mark = Mark::where('exam_id', $this->exam->id)
             ->where('exam_paper_id', $this->paper1->id)
@@ -264,8 +269,9 @@ class PdfReportsTest extends TestCase
 
         $liveAfter = app(PdfReportDataService::class)->computeLiveExamData($this->exam);
         $alphaAfter = collect($liveAfter['schools'])->firstWhere('school_id', $this->alpha->id);
-        // Alpha: Alice=85, Brian=(100+54)/2=77 => mean = (85+77)/2 = 81.0000
-        $this->assertSame('81.0000', $alphaAfter['mean_score']);
+        // Alpha: Alice=12 pts, Brian=9 pts => mean = (12+9)/2 = 10.5000
+        $this->assertSame('10.5000', $alphaAfter['mean_score']);
+        $this->assertSame('11.0000', $liveAfter['overall']['mean_score']);
 
         // Requesting a new PDF creates a fresh generation reflecting live marks
         $res = $this->actingAs($this->alphaTeacher)->postJson("{$this->pdfBase()}/school-ranking")->assertOk();

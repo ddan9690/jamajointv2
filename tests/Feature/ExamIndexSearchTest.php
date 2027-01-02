@@ -51,13 +51,13 @@ class ExamIndexSearchTest extends TestCase
         ]);
 
         $this->teacher = User::create([
-            'name' => 'Teacher A',
+            'name' => 'Exam Admin A',
             'county_id' => $county->id,
             'school_id' => $schoolA->id,
             'phone' => '0766000002',
             'email' => 'teacher-idx@example.com',
             'password' => 'password',
-            'role' => 'teacher',
+            'role' => 'exam_admin',
             'status' => 'active',
         ]);
 

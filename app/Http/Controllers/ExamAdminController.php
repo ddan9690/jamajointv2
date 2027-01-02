@@ -26,7 +26,7 @@ class ExamAdminController extends Controller
         ]);
     }
 
-    /** Live search: active users from schools registered for this exam, not yet admins. */
+    /** Live search: any active non-super-admin user not yet assigned as an admin of this exam. */
     public function search(Request $request, $id, $slug)
     {
         $exam = $this->find($id, $slug);
@@ -45,7 +45,6 @@ class ExamAdminController extends Controller
         }
 
         return User::with('school:id,name')
-            ->whereIn('school_id', $exam->schools()->pluck('schools.id'))
             ->where('status', 'active')
             ->where('role', '!=', 'super_admin')
             ->whereNotIn('id', $exam->admins()->pluck('users.id'))
@@ -75,10 +74,6 @@ class ExamAdminController extends Controller
 
         if ($user->role === 'super_admin' || $user->status !== 'active') {
             return back()->with('error', "{$user->name} cannot be added as an exam admin.");
-        }
-
-        if (! $exam->hasSchoolId($user->school_id)) {
-            return back()->with('error', "{$user->name}'s school is not registered for this exam.");
         }
 
         if ($exam->admins()->whereKey($user->id)->exists()) {

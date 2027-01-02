@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <style>
         @page {
-            margin: 10mm 9mm 14mm 9mm;
+            margin: 14mm 14mm 16mm 14mm;
         }
 
         * {
@@ -13,115 +13,119 @@
 
         body {
             font-family: Helvetica, Arial, sans-serif;
-            font-size: 9px;
-            line-height: 1.3;
+            font-size: 10px;
+            line-height: 1.35;
             color: #111111;
             background-color: #ffffff;
             margin: 0;
             padding: 0;
         }
 
-        .report-header {
-            text-align: center;
-            border-bottom: 1.5px solid #111111;
-            padding-bottom: 6px;
-            margin-bottom: 10px;
+        .container {
+            width: 100%;
         }
 
-        .report-logo {
-            max-height: 52px;
-            max-width: 110px;
+        .exam-header {
+            text-align: center;
+            margin-bottom: 18px;
+        }
+
+        .logo {
+            max-width: 100px;
+            max-height: 60px;
             width: auto;
             height: auto;
-            margin: 0 auto 4px auto;
+            margin: 0 auto 10px auto;
             display: block;
         }
 
-        .report-exam-name {
-            font-size: 13px;
+        .exam-title {
+            font-size: 16px;
             font-weight: bold;
-            letter-spacing: 0.3px;
-            color: #000000;
-            margin: 0 0 2px 0;
+            text-transform: uppercase;
+            color: #111111;
+            margin: 0;
         }
 
         .report-subtitle {
-            font-size: 9.5px;
+            font-size: 12px;
             font-weight: bold;
-            color: #222222;
-            margin: 0 0 2px 0;
-        }
-
-        .report-title {
-            font-size: 10px;
-            font-weight: bold;
-            color: #000000;
-            letter-spacing: 0.4px;
-            margin: 2px 0 0 0;
+            text-transform: uppercase;
+            color: #555555;
+            margin-top: 5px;
         }
 
         .report-meta {
-            font-size: 8px;
-            color: #444444;
+            font-size: 9.5px;
+            color: #666666;
             margin-top: 3px;
         }
 
         .section-heading {
-            font-size: 9px;
+            font-size: 10.5px;
             font-weight: bold;
             text-transform: uppercase;
             letter-spacing: 0.3px;
-            color: #000000;
-            background-color: #f3f4f6;
-            border-left: 3px solid #111111;
-            padding: 4px 7px;
-            margin: 12px 0 5px 0;
+            color: #222222;
+            margin: 14px 0 6px 0;
+            padding-bottom: 3px;
+            border-bottom: 1px solid #cccccc;
         }
 
         .summary-grid {
             width: 100%;
             border-collapse: separate;
-            border-spacing: 6px 0;
-            margin: 6px -6px 10px -6px;
+            border-spacing: 8px 0;
+            margin: 4px -8px 12px -8px;
         }
 
         .summary-card {
-            border: 0.75px solid #9ca3af;
-            background-color: #ffffff;
-            padding: 7px 10px;
+            border: 1px solid #444444;
+            background-color: #f8f9fa;
+            padding: 8px 10px;
             text-align: center;
             vertical-align: middle;
         }
 
         .summary-label {
-            font-size: 7.5px;
+            font-size: 8.5px;
             font-weight: bold;
             text-transform: uppercase;
-            color: #444444;
+            color: #555555;
             margin-bottom: 3px;
         }
 
         .summary-value {
-            font-size: 13px;
+            font-size: 14px;
             font-weight: bold;
-            color: #000000;
+            color: #111111;
         }
 
         table.data-table {
             width: 100%;
             table-layout: fixed;
             border-collapse: collapse;
-            margin-bottom: 8px;
-            font-size: 8.5px;
+            margin: 0 auto 10px auto;
             background-color: #ffffff;
         }
 
-        table.data-table.compact {
-            font-size: 8px;
+        table.data-table,
+        table.data-table th,
+        table.data-table td {
+            border: 1px solid #444444;
+            font-size: 10px;
         }
 
-        table.data-table.dense {
-            font-size: 7.3px;
+        table.data-table.compact,
+        table.data-table.compact th,
+        table.data-table.compact td {
+            font-size: 8.5px;
+        }
+
+        table.data-table.dense,
+        table.data-table.dense th,
+        table.data-table.dense td {
+            font-size: 7.8px;
         }
 
         table.data-table thead {
@@ -137,23 +141,20 @@
         }
 
         table.data-table th {
-            background-color: #1f2937;
-            color: #ffffff;
+            background-color: #f8f9fa;
+            color: #333333;
             font-weight: bold;
-            padding: 4px 4px;
-            border: 0.5px solid #1f2937;
-            text-align: left;
+            text-transform: uppercase;
+            padding: 7px 5px;
+            text-align: center;
             vertical-align: middle;
             word-wrap: break-word;
             overflow-wrap: break-word;
         }
 
         table.data-table td {
-            padding: 3.5px 4px;
-            border-top: 0.5px solid #d1d5db;
-            border-bottom: 0.5px solid #d1d5db;
-            border-left: 0.5px solid #e5e7eb;
-            border-right: 0.5px solid #e5e7eb;
+            padding: 5.5px 5px;
+            text-align: center;
             background-color: #ffffff;
             color: #111111;
             vertical-align: middle;
@@ -162,37 +163,40 @@
         }
 
         table.data-table tr.overall-row td {
-            background-color: #f3f4f6;
+            background-color: #eeeeee;
             font-weight: bold;
-            border-top: 1.25px solid #111111;
-            border-bottom: 1.25px solid #111111;
             color: #000000;
         }
 
-        .text-left { text-align: left !important; }
+        .text-left { text-align: left !important; padding-left: 8px !important; }
         .text-center { text-align: center !important; }
-        .text-right { text-align: right !important; }
+        .text-right { text-align: right !important; padding-right: 7px !important; }
         .font-bold { font-weight: bold; }
         .nowrap { white-space: nowrap; }
 
         .generated-date {
-            margin-top: 10px;
+            margin-top: 16px;
+            border-top: 1px solid #eeeeee;
+            padding-top: 8px;
             text-align: right;
-            font-size: 8px;
+            font-size: 9px;
             font-style: italic;
-            color: #4b5563;
+            color: #555555;
             page-break-inside: avoid;
         }
 
         .empty-state {
             text-align: center;
-            color: #4b5563;
-            padding: 14px 8px;
+            color: #666666;
+            padding: 16px 8px;
             font-style: italic;
         }
+        @yield('styles')
     </style>
 </head>
 <body>
-    @yield('content')
+    <div class="container">
+        @yield('content')
+    </div>
 </body>
 </html>

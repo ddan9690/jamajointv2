@@ -10,8 +10,12 @@ use App\Models\Stream;
 use App\Models\Student;
 use App\Models\User;
 use App\Services\ExamSnapshotInvalidator;
+use App\Services\Pdf\PdfBrandingService;
+use App\Services\Pdf\PdfDocumentAssembler;
+use App\Services\Pdf\PdfReportStorageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class MarkEntryController extends Controller
@@ -279,14 +283,6 @@ class MarkEntryController extends Controller
 
     private function isAdminForExam(User $user, Exam $exam): bool
     {
-        if ($user->isSuperAdmin()) {
-            return true;
-        }
-
-        if ($user->isExamAdmin() && $exam->hasSchoolId($user->school_id)) {
-            return true;
-        }
-
         return $exam->isManagedBy($user);
     }
 
@@ -360,6 +356,108 @@ class MarkEntryController extends Controller
             'grading_system' => $exam->gradingSystem?->name,
             'status' => $exam->status,
         ];
+    }
+
+    /**
+     * List participating schools for downloading printable PDF marksheets.
+     */
+    public function marksheets(Request $request, $id, $slug)
+    {
+        $exam = $this->exam($id, $slug);
+        abort_unless($this->isAdminForExam($request->user(), $exam), 403);
+
+        $schoolsList = $exam->schools()
+            ->with('county:id,name')
+            ->orderBy('schools.name')
+            ->get();
+
+        $studentCounts = Student::where('form_id', $exam->form_id)
+            ->whereIn('school_id', $schoolsList->pluck('id'))
+            ->selectRaw('school_id, COUNT(*) as c')
+            ->groupBy('school_id')
+            ->pluck('c', 'school_id');
+
+        $schools = $schoolsList->map(fn (School $s) => [
+            ...$this->schoolData($s),
+            'students_count' => (int) ($studentCounts[$s->id] ?? 0),
+        ])->values();
+
+        return Inertia::render('Marks/Marksheets', [
+            'exam' => $this->examData($exam),
+            'schools' => $schools,
+        ]);
+    }
+
+    /**
+     * Download a printable PDF marksheet for a participating school, grouped by stream in ascending order.
+     */
+    public function downloadMarksheet(
+        Request $request,
+        $id,
+        $slug,
+        School $school,
+        string $schoolSlug,
+        PdfBrandingService $branding,
+        PdfDocumentAssembler $assembler,
+        PdfReportStorageService $storage
+    ) {
+        $exam = $this->exam($id, $slug);
+        abort_unless($this->isAdminForExam($request->user(), $exam), 403);
+        abort_unless($school->slug === $schoolSlug && $exam->hasSchoolId($school->id), 404);
+
+        $streams = Stream::where('school_id', $school->id)
+            ->where('form_id', $exam->form_id)
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        $studentsByStream = Student::where('school_id', $school->id)
+            ->where('form_id', $exam->form_id)
+            ->whereIn('stream_id', $streams->pluck('id'))
+            ->get(['id', 'stream_id', 'admission_number', 'name'])
+            ->groupBy('stream_id');
+
+        $streamPayloads = $streams->map(function (Stream $stream) use ($studentsByStream) {
+            $students = ($studentsByStream->get($stream->id) ?? collect())
+                ->map(fn (Student $student) => [
+                    'adm' => $student->admission_number,
+                    'name' => $student->name,
+                ])
+                ->sortBy('adm', SORT_NATURAL | SORT_FLAG_CASE)
+                ->values()
+                ->all();
+
+            return [
+                'name' => $stream->name,
+                'students' => $students,
+            ];
+        })->values()->all();
+
+        $header = $branding->buildHeaderContext($exam, 'MARKSHEET', $school->name);
+        $generatedAt = now()->format('d-m-Y');
+        $partPaths = [];
+        $outputPath = $storage->makeTempFilePath('marksheet-final');
+
+        try {
+            $partPaths[] = $assembler->renderViewToTemp('pdf.marksheet', [
+                'header' => $header,
+                'schoolName' => $school->name,
+                'streams' => $streamPayloads,
+            ], 'portrait');
+
+            $assembler->mergeAndNumber(
+                $partPaths,
+                $outputPath,
+                'Generated on: ' . $generatedAt
+            );
+
+            $filename = Str::slug($exam->name . '-' . $school->name . '-marksheet') . '.pdf';
+
+            return response()->download($outputPath, $filename, [
+                'Content-Type' => 'application/pdf',
+            ])->deleteFileAfterSend(true);
+        } finally {
+            $storage->deleteTempFiles($partPaths);
+        }
     }
 
     private function schoolData(School $school): array

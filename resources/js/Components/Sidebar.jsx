@@ -5,7 +5,7 @@ import {
 
 const links = [
     { label: 'Dashboard', href: '/', icon: LayoutDashboard },
-    { label: 'Exams', href: '/exams', icon: ClipboardList },
+    { label: 'Exams', href: '/exams', icon: ClipboardList, roles: ['super_admin', 'exam_admin'] },
     { label: 'Users', href: '/users', icon: Users, roles: ['super_admin'] },
     { label: 'Schools', href: '/schools', icon: School, roles: ['super_admin'] },
     { label: 'Subjects', href: '/subjects', icon: BookOpen, roles: ['super_admin'] },

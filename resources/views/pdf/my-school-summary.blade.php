@@ -21,7 +21,7 @@
     <table class="data-table">
         <thead>
             <tr>
-                <th style="width: 58%;">Paper</th>
+                <th class="text-left" style="width: 58%;">Paper</th>
                 <th class="text-right" style="width: 18%;">Entry</th>
                 <th class="text-right" style="width: 24%;">Mean Score</th>
             </tr>
@@ -29,7 +29,7 @@
         <tbody>
             @forelse($papers as $paper)
                 <tr>
-                    <td>{{ $paper['name'] }}</td>
+                    <td class="text-left">{{ $paper['name'] }}</td>
                     <td class="text-right">{{ number_format((int) ($paper['entry'] ?? 0)) }}</td>
                     <td class="text-right font-bold">{{ $paper['mean_score'] ?? '0.0000' }}</td>
                 </tr>
@@ -46,7 +46,7 @@
         <thead>
             <tr>
                 <th class="text-center" style="width: 10%;">Pos</th>
-                <th style="width: 48%;">Stream</th>
+                <th class="text-left" style="width: 48%;">Stream</th>
                 <th class="text-right" style="width: 18%;">Entry</th>
                 <th class="text-right" style="width: 24%;">Mean Score</th>
             </tr>
@@ -55,7 +55,7 @@
             @forelse($streams as $stream)
                 <tr>
                     <td class="text-center font-bold">{{ !empty($stream['has_entries']) ? $stream['position'] : '—' }}</td>
-                    <td>{{ $stream['name'] }}</td>
+                    <td class="text-left">{{ $stream['name'] }}</td>
                     <td class="text-right">{{ number_format((int) ($stream['entry'] ?? 0)) }}</td>
                     <td class="text-right font-bold">{{ $stream['mean_score'] ?? '0.0000' }}</td>
                 </tr>
@@ -69,7 +69,7 @@
             <tfoot>
                 <tr class="overall-row">
                     <td class="text-center">—</td>
-                    <td>OVERALL</td>
+                    <td class="text-left">OVERALL</td>
                     <td class="text-right">{{ number_format((int) ($overall['entry'] ?? 0)) }}</td>
                     <td class="text-right">{{ $overall['mean_score'] ?? '0.0000' }}</td>
                 </tr>

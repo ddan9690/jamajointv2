@@ -108,6 +108,8 @@ Route::middleware('auth')->group(function () {
 
         // Mark entry: schools -> streams -> papers -> marks table
         Route::get('/{id}/{slug}/marks', [MarkEntryController::class, 'index'])->name('marks.index');
+        Route::get('/{id}/{slug}/marks/marksheets', [MarkEntryController::class, 'marksheets'])->name('marks.marksheets');
+        Route::get('/{id}/{slug}/marks/marksheets/schools/{school}/{schoolSlug}/pdf', [MarkEntryController::class, 'downloadMarksheet'])->name('marks.marksheets.pdf');
         Route::get('/{id}/{slug}/marks/schools/{school}/{schoolSlug}', [MarkEntryController::class, 'school'])->name('marks.school');
         Route::get('/{id}/{slug}/marks/schools/{school}/{schoolSlug}/streams/{stream}/{streamSlug}', [MarkEntryController::class, 'stream'])->name('marks.stream');
         Route::get('/{id}/{slug}/marks/schools/{school}/{schoolSlug}/streams/{stream}/{streamSlug}/papers/{paper}', [MarkEntryController::class, 'entry'])->name('marks.entry');

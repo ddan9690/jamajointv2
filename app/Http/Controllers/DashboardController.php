@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Exam;
-use App\Models\ExamSchool;
 use App\Models\School;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -32,10 +31,8 @@ class DashboardController extends Controller
                 ['label' => 'Total users', 'value' => User::count()],
             ];
         } else {
-            $exams = ($user->isTeacher() || $user->isExamAdmin()) && $user->school_id
-                ? $examQuery
-                    ->whereIn('id', ExamSchool::where('school_id', $user->school_id)->select('exam_id'))
-                    ->get()
+            $exams = ($user->isTeacher() || $user->isExamAdmin())
+                ? $examQuery->visibleTo($user)->get()
                 : collect();
 
             $stats = [
@@ -45,7 +42,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'stats' => $stats,
-            'exams' => $exams->map(fn (Exam $exam) => $this->card($exam)),
+            'exams' => $exams->map(fn (Exam $exam) => $this->card($exam, $user)),
             'isSuperAdmin' => $isSuperAdmin,
         ]);
     }
@@ -61,7 +58,7 @@ class DashboardController extends Controller
             ->get(['id', 'name', 'school_id', 'phone']);
     }
 
-    private function card(Exam $exam): array
+    private function card(Exam $exam, User $user): array
     {
         return [
             'id' => $exam->id,
@@ -72,6 +69,7 @@ class DashboardController extends Controller
             'subject' => $exam->subject?->name,
             'grading_system' => $exam->gradingSystem?->name,
             'status' => $exam->status,
+            'can_manage' => $user->can('manage', $exam),
         ];
     }
 }

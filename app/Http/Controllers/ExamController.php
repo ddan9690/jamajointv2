@@ -17,10 +17,13 @@ class ExamController extends Controller
 {
     public function index(Request $request)
     {
+        Gate::authorize('viewAny', Exam::class);
+
         $search = trim((string) $request->input('search', ''));
+        $user = $request->user();
 
         $exams = Exam::query()
-            ->visibleTo($request->user())
+            ->visibleTo($user)
             ->with(['academicYear', 'form', 'subject', 'gradingSystem', 'creator'])
             ->when($search !== '', function ($query) use ($search) {
                 $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
@@ -44,6 +47,9 @@ class ExamController extends Controller
             'subjects' => Subject::orderBy('name')->get(),
             'gradingSystems' => GradingSystem::orderBy('name')->get(),
             'filters' => ['search' => $search],
+            'canCreate' => $user->can('create', Exam::class),
+            'canEdit' => $user->isSuperAdmin(),
+            'canDelete' => $user->isSuperAdmin(),
         ]);
     }
 

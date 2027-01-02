@@ -38,10 +38,10 @@
             <thead>
                 <tr>
                     <th class="text-center" style="width: 4%;">#</th>
-                    <th style="width: 8%;">Adm</th>
-                    <th style="width: {{ number_format($nameWidth, 2, '.', '') }}%;">Name</th>
-                    <th style="width: {{ number_format($schoolWidth, 2, '.', '') }}%;">School</th>
-                    <th style="width: 10%;">Stream</th>
+                    <th class="text-left" style="width: 8%;">Adm</th>
+                    <th class="text-left" style="width: {{ number_format($nameWidth, 2, '.', '') }}%;">Name</th>
+                    <th class="text-left" style="width: {{ number_format($schoolWidth, 2, '.', '') }}%;">School</th>
+                    <th class="text-left" style="width: 10%;">Stream</th>
                     @foreach($papers as $paper)
                         <th class="text-right" style="width: {{ number_format($paperWidth, 2, '.', '') }}%;">{{ $paper['code'] ?: $paper['name'] }}</th>
                     @endforeach
@@ -52,10 +52,10 @@
                 @forelse($section['rows'] as $idx => $student)
                     <tr>
                         <td class="text-center">{{ number_format((int) ($student['row_num'] ?? $idx + 1)) }}</td>
-                        <td class="nowrap">{{ $student['adm'] }}</td>
-                        <td>{{ $student['name'] }}</td>
-                        <td>{{ $student['school'] }}</td>
-                        <td>{{ $student['stream'] ?: '—' }}</td>
+                        <td class="text-left nowrap">{{ $student['adm'] }}</td>
+                        <td class="text-left">{{ $student['name'] }}</td>
+                        <td class="text-left">{{ $student['school'] }}</td>
+                        <td class="text-left">{{ $student['stream'] ?: '—' }}</td>
                         @foreach($papers as $paper)
                             @php
                                 $raw = $student['paper_scores'][$paper['id']] ?? $student['paper_scores'][(string) $paper['id']] ?? null;

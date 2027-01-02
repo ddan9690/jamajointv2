@@ -21,7 +21,7 @@ trait HandlesExamPdfAuthorization
         /** @var User $user */
         $user = $request->user();
 
-        abort_unless($user && ($user->isSuperAdmin() || $exam->hasSchoolId($user->school_id)), 403);
+        abort_unless($user && ($exam->isManagedBy($user) || $exam->hasSchoolId($user->school_id)), 403);
 
         if ($exam->status !== 'published') {
             abort(423, 'Examination results are still being processed.');

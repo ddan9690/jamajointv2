@@ -32,6 +32,7 @@ class ResultsController extends Controller
             'exam' => $resolved,
             'results' => $results,
             'snapshot' => $snapshot,
+            'canSearchAllSchools' => $this->isAdminForExam($request->user(), $resolved),
         ]);
     }
 
@@ -175,6 +176,69 @@ class ResultsController extends Controller
         return response()->json([
             'exam' => $this->examData($exam),
             'ranking' => $ranking,
+        ]);
+    }
+
+    /**
+     * Live search for a student within this examination by admission number.
+     * Super Admins and authorized Exam Admins can search all participating schools;
+     * normal teachers are restricted to their own school.
+     */
+    public function searchStudent(Request $request, $id, $slug): JsonResponse|RedirectResponse
+    {
+        $exam = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($exam instanceof RedirectResponse) {
+            return $request->expectsJson()
+                ? response()->json(['message' => 'Exam results are still being processed.'], 423)
+                : $exam;
+        }
+
+        $user = $request->user();
+        $isAdmin = $this->isAdminForExam($user, $exam);
+        $schoolScope = $isAdmin ? null : (int) ($user?->school_id ?? 0);
+
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+        $query = (string) $request->input('q', '');
+
+        $students = $this->snapshotService->searchStudentsInSnapshot(
+            exam: $exam,
+            snapshot: $snapshot,
+            query: $query,
+            schoolId: $schoolScope,
+        );
+
+        return response()->json([
+            'is_admin' => $isAdmin,
+            'students' => $students,
+        ]);
+    }
+
+    /**
+     * Display a single student's examination result breakdown.
+     */
+    public function studentResult(Request $request, $id, $slug, int $student)
+    {
+        $exam = $this->resolveAuthorizedPublishedExam($request, $id, $slug);
+        if ($exam instanceof RedirectResponse) {
+            return $exam;
+        }
+
+        $user = $request->user();
+        $isAdmin = $this->isAdminForExam($user, $exam);
+        $snapshot = $this->snapshotService->getActiveSnapshotMeta($exam);
+
+        $result = $this->snapshotService->getSingleStudentResultPayload($exam, $snapshot, $student);
+        abort_if($result === null, 404);
+
+        if (! $isAdmin && (int) ($user?->school_id ?? 0) !== (int) $result['school_id']) {
+            abort(403);
+        }
+
+        return Inertia::render('Results/StudentResult', [
+            'exam' => $this->examData($exam),
+            'student' => $result,
+            'isAdmin' => $isAdmin,
+            'resultsUrl' => route('exams.results.show', [$exam->id, $exam->slug]),
         ]);
     }
 

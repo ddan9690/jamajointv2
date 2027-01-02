@@ -1,2 +1,18 @@
 User-agent: *
-Disallow:
+Allow: /about
+Allow: /faq
+Allow: /privacy-policy
+Allow: /terms
+Allow: /login
+Allow: /register
+Allow: /sitemap.xml
+Allow: /llms.txt
+
+Disallow: /exams/
+Disallow: /users/
+Disallow: /schools/
+Disallow: /subjects/
+Disallow: /profile/
+Disallow: /dashboard/
+
+Sitemap: /sitemap.xml

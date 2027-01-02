@@ -34,7 +34,9 @@ export default function DashboardLayout({ title, children }) {
 
     return (
         <>
-            <Head title={title} />
+            <Head title={title}>
+                <meta name="robots" content="noindex, nofollow" />
+            </Head>
 
             <div className="flex min-h-screen">
                 {open && (

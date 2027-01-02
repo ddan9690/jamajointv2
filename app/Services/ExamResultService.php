@@ -66,11 +66,11 @@ class ExamResultService
                 return false;
             }
 
-            if ($maxSystemPoints >= 4) {
-                return (int) $band->points >= 4; // D+ (4 points) and above
+            if ($maxSystemPoints >= 7) {
+                return (int) $band->points >= 7; // C+ (7 points) and above
             }
 
-            return (int) $band->min_score >= 40;
+            return (int) $band->min_score >= 50;
         };
 
         $schoolStreams = Stream::whereIn('school_id', $schoolIds)
@@ -204,11 +204,12 @@ class ExamResultService
                         $paper = $papersById[$paperId];
                         $outOf = max(1, (int) $paper->out_of);
                         $pctContribution = (float) $paper->percentage_contribution;
+                        $effectiveScore = max(0, min($rawScore, $outOf));
 
-                        $weightedSum += ($rawScore / $outOf) * $pctContribution;
+                        $weightedSum += ($effectiveScore / $outOf) * $pctContribution;
 
                         // Per-paper normalized integer percentage & grade
-                        $paperPct = $this->clampScore((int) round(($rawScore / $outOf) * 100));
+                        $paperPct = $this->clampScore((int) round(($effectiveScore / $outOf) * 100));
                         $paperBand = $scoreToBand[$paperPct];
                         $paperGrade = $paperBand->grade;
                         $paperPassed = $isPassingBand($paperBand);

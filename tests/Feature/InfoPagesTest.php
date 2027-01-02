@@ -24,5 +24,11 @@ class InfoPagesTest extends TestCase
         $this->get('/terms')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Info/Terms'));
+
+        $sitemap = $this->get('/sitemap.xml');
+        $sitemap->assertOk();
+        $this->assertStringContainsString('application/xml', (string) $sitemap->headers->get('content-type'));
+        $this->assertStringContainsString('/about', $sitemap->getContent());
+        $this->assertStringContainsString('/faq', $sitemap->getContent());
     }
 }

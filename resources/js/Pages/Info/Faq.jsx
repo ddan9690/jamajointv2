@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import InfoLayout from '@/Layouts/InfoLayout';
+import SeoHead from '@/Components/SeoHead';
 import { ChevronDown } from 'lucide-react';
 
 const FAQS = [
@@ -52,8 +53,27 @@ export default function Faq() {
         setOpenIndex((prev) => (prev === index ? null : index));
     };
 
+    const faqSchema = {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: FAQS.map((item) => ({
+            '@type': 'Question',
+            name: item.question,
+            acceptedAnswer: {
+                '@type': 'Answer',
+                text: item.answer,
+            },
+        })),
+    };
+
     return (
         <InfoLayout title="Frequently Asked Questions">
+            <SeoHead
+                title="Frequently Asked Questions"
+                description="Answers to common questions about JamaJoint, automated high school joint exam analysis in Kenya, ranking rules, printable PDF marksheets, and data security."
+                path="/faq"
+                schema={faqSchema}
+            />
             <div className="space-y-6">
                 <section className="rounded-lg border bg-card p-6 text-card-foreground">
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">

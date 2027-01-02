@@ -3,8 +3,10 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $exam->name }} · Results</title>
+    @include('partials.favicons')
     <script>
         try {
             if (localStorage.theme === 'dark' ||
@@ -18,7 +20,10 @@
 <body class="min-h-screen bg-background text-foreground antialiased">
     <header class="border-b bg-card text-card-foreground">
         <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-            <a href="{{ route('dashboard') }}" class="font-bold text-primary">JamaJoint</a>
+            <a href="{{ route('dashboard') }}" class="flex items-center gap-2 font-bold text-primary">
+                <img src="/images/jamajoint-logo.png" alt="JamaJoint" class="h-8 w-auto object-contain">
+                <span>JamaJoint</span>
+            </a>
 
             <div class="flex items-center gap-3">
                 <button
@@ -53,77 +58,9 @@
             </div>
 
             <div class="flex flex-col items-start gap-2 sm:items-end">
-                {{-- Prominent Download Results Dropdown --}}
-                <div class="relative inline-block" id="download-results-wrapper">
-                    <button
-                        type="button"
-                        id="download-results-btn"
-                        aria-haspopup="menu"
-                        aria-expanded="false"
-                        class="inline-flex h-9 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
-                    >
-                        <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-                            <polyline points="7 10 12 15 17 10"/>
-                            <line x1="12" x2="12" y1="15" y2="3"/>
-                        </svg>
-                        <span>Download Results</span>
-                        <svg xmlns="http://www.w3.org/2000/svg" class="size-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <path d="m6 9 6 6 6-6"/>
-                        </svg>
-                    </button>
-
-                    <div
-                        id="download-results-menu"
-                        role="menu"
-                        aria-label="Download Results options"
-                        class="hidden fixed z-50 overflow-hidden rounded-lg border border-border bg-card p-1.5 text-card-foreground shadow-lg"
-                    >
-                        <button
-                            type="button"
-                            role="menuitem"
-                            data-pdf-url="{{ route('exams.results.pdf.school-ranking', [$exam->id, $exam->slug]) }}"
-                            data-pdf-label="School Ranking (PDF)"
-                            class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                        >
-                            School Ranking (PDF)
-                        </button>
-
-                        <button
-                            type="button"
-                            role="menuitem"
-                            data-pdf-url="{{ route('exams.results.pdf.my-school', [$exam->id, $exam->slug]) }}"
-                            data-pdf-label="My School Results (PDF)"
-                            class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                        >
-                            My School Results (PDF)
-                        </button>
-
-                        <button
-                            type="button"
-                            role="menuitem"
-                            data-pdf-url="{{ route('exams.results.pdf.overall-students', [$exam->id, $exam->slug]) }}"
-                            data-pdf-label="Overall Student Ranking (PDF)"
-                            class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                        >
-                            Overall Student Ranking (PDF)
-                        </button>
-
-                        <button
-                            type="button"
-                            role="menuitem"
-                            data-pdf-url="{{ route('exams.results.pdf.top-students', [$exam->id, $exam->slug]) }}"
-                            data-pdf-label="Top Students (PDF)"
-                            class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
-                        >
-                            Top Students (PDF)
-                        </button>
-                    </div>
-                </div>
-
                 <div class="flex flex-wrap items-center gap-2">
                     <span class="shrink-0 rounded bg-green-100 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:bg-green-950 dark:text-green-300">
-                        {{ ucfirst($exam->status) }}
+                        {{ $exam->status === 'published' ? 'Published' : 'Unpublished' }}
                     </span>
                     @if(!empty($results['version']))
                         <span class="text-xs text-muted-foreground">
@@ -166,6 +103,75 @@
             <div class="rounded-lg border bg-card p-4 text-card-foreground">
                 <div class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Percentage Pass</div>
                 <div class="mt-2 text-2xl font-semibold">{{ $results['pass_percentage'] }}%</div>
+            </div>
+        </div>
+
+        {{-- Quick Student Result Search --}}
+        <div class="rounded-lg border bg-card p-4 text-card-foreground">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div class="w-full max-w-md space-y-1.5">
+                    <label for="student-adm-search" class="block text-sm font-semibold text-foreground">
+                        Search student to view result
+                    </label>
+                    <div class="relative">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8" />
+                            <path d="m21 21-4.3-4.3" />
+                        </svg>
+                        <input
+                            type="search"
+                            id="student-adm-search"
+                            autocomplete="off"
+                            placeholder="Enter admission number (e.g. 3456)..."
+                            class="flex h-9 w-full rounded-md border border-input bg-background pr-9 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        />
+                        <button
+                            type="button"
+                            id="student-adm-clear"
+                            aria-label="Clear student search"
+                            class="hidden absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M18 6 6 18" />
+                                <path d="m6 6 12 12" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+                <p id="student-search-status" class="text-xs text-muted-foreground"></p>
+            </div>
+
+            {{-- Tailwind Alert when no student is found --}}
+            <div
+                id="student-search-alert"
+                role="alert"
+                class="hidden mt-3 flex items-center gap-2.5 rounded-md border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+            >
+                <svg xmlns="http://www.w3.org/2000/svg" class="size-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" x2="12" y1="8" y2="12" />
+                    <line x1="12" x2="12.01" y1="16" y2="16" />
+                </svg>
+                <span id="student-search-alert-text">No student found with that admission number in this examination.</span>
+            </div>
+
+            {{-- Live Search Results Table --}}
+            <div id="student-search-results" class="hidden mt-3 overflow-x-auto rounded-md border">
+                <table class="w-full whitespace-nowrap text-xs sm:text-sm">
+                    <thead>
+                        <tr class="border-b bg-muted/40 text-left text-xs uppercase text-muted-foreground">
+                            <th class="px-3 py-2 font-medium">Adm</th>
+                            <th class="px-3 py-2 font-medium">Name</th>
+                            @if($canSearchAllSchools)
+                                <th class="px-3 py-2 font-medium">Gender</th>
+                                <th class="px-3 py-2 font-medium">School</th>
+                            @endif
+                            <th class="px-3 py-2 font-medium">Stream</th>
+                            <th class="px-3 py-2 text-right font-medium">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="student-search-tbody"></tbody>
+                </table>
             </div>
         </div>
 
@@ -243,6 +249,83 @@
                 </table>
             </div>
         </div>
+
+        {{-- Conspicuous Bottom Download Results Section --}}
+        <div class="flex flex-col gap-4 rounded-lg border-2 border-primary/25 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="text-base font-semibold text-foreground">Download Official PDF Reports</h2>
+                <p class="mt-0.5 text-sm text-muted-foreground">
+                    Export printable PDF copies of School Ranking, My School Results, Overall Student Ranking, or Top Students.
+                </p>
+            </div>
+
+            <div class="relative inline-block shrink-0" id="download-results-wrapper">
+                <button
+                    type="button"
+                    id="download-results-btn"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    class="inline-flex h-11 items-center gap-2.5 rounded-lg bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-md transition-colors hover:bg-primary/90"
+                >
+                    <svg xmlns="http://www.w3.org/2000/svg" class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <line x1="12" x2="12" y1="15" y2="3"/>
+                    </svg>
+                    <span>Download Results</span>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="size-4 opacity-80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6"/>
+                    </svg>
+                </button>
+
+                <div
+                    id="download-results-menu"
+                    role="menu"
+                    aria-label="Download Results options"
+                    class="hidden fixed z-50 overflow-hidden rounded-lg border border-border bg-card p-1.5 text-card-foreground shadow-lg"
+                >
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-pdf-url="{{ route('exams.results.pdf.school-ranking', [$exam->id, $exam->slug]) }}"
+                        data-pdf-label="School Ranking (PDF)"
+                        class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                        School Ranking (PDF)
+                    </button>
+
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-pdf-url="{{ route('exams.results.pdf.my-school', [$exam->id, $exam->slug]) }}"
+                        data-pdf-label="My School Results (PDF)"
+                        class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                        My School Results (PDF)
+                    </button>
+
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-pdf-url="{{ route('exams.results.pdf.overall-students', [$exam->id, $exam->slug]) }}"
+                        data-pdf-label="Overall Student Ranking (PDF)"
+                        class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                        Overall Student Ranking (PDF)
+                    </button>
+
+                    <button
+                        type="button"
+                        role="menuitem"
+                        data-pdf-url="{{ route('exams.results.pdf.top-students', [$exam->id, $exam->slug]) }}"
+                        data-pdf-label="Top Students (PDF)"
+                        class="flex w-full rounded-md px-3 py-2 text-left text-sm font-medium text-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+                    >
+                        Top Students (PDF)
+                    </button>
+                </div>
+            </div>
+        </div>
     </main>
 
     {{-- PDF Progress Modal --}}
@@ -295,6 +378,118 @@
         });
 
         (function () {
+            const searchInput = document.getElementById('student-adm-search');
+            const clearBtn = document.getElementById('student-adm-clear');
+            const statusEl = document.getElementById('student-search-status');
+            const alertBox = document.getElementById('student-search-alert');
+            const alertText = document.getElementById('student-search-alert-text');
+            const resultsBox = document.getElementById('student-search-results');
+            const tbody = document.getElementById('student-search-tbody');
+            const searchUrl = @json(route('exams.results.students.search', [$exam->id, $exam->slug]));
+            const canSearchAll = @json((bool) $canSearchAllSchools);
+
+            let debounceTimer = null;
+            let activeController = null;
+
+            function escapeHtml(str) {
+                return String(str ?? '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
+            }
+
+            function resetSearch() {
+                if (activeController) activeController.abort();
+                statusEl.textContent = '';
+                alertBox.classList.add('hidden');
+                resultsBox.classList.add('hidden');
+                tbody.innerHTML = '';
+            }
+
+            async function runSearch(query) {
+                if (activeController) activeController.abort();
+                activeController = new AbortController();
+                statusEl.textContent = 'Searching...';
+                alertBox.classList.add('hidden');
+
+                try {
+                    const res = await fetch(searchUrl + '?q=' + encodeURIComponent(query), {
+                        headers: { 'Accept': 'application/json' },
+                        credentials: 'same-origin',
+                        signal: activeController.signal,
+                    });
+                    const data = await res.json();
+                    if (!res.ok) {
+                        statusEl.textContent = '';
+                        alertText.textContent = data.message || 'Could not search students right now.';
+                        alertBox.classList.remove('hidden');
+                        resultsBox.classList.add('hidden');
+                        return;
+                    }
+
+                    const students = Array.isArray(data.students) ? data.students : [];
+                    statusEl.textContent = '';
+
+                    if (students.length === 0) {
+                        tbody.innerHTML = '';
+                        resultsBox.classList.add('hidden');
+                        alertText.textContent = 'No student found with admission number "' + query + '" in this examination.';
+                        alertBox.classList.remove('hidden');
+                        return;
+                    }
+
+                    alertBox.classList.add('hidden');
+                    tbody.innerHTML = students.map(function (s) {
+                        const adminCells = canSearchAll
+                            ? '<td class="px-3 py-2 text-muted-foreground">' + escapeHtml(s.gender) + '</td>' +
+                              '<td class="px-3 py-2 text-muted-foreground">' + escapeHtml(s.school) + '</td>'
+                            : '';
+                        return (
+                            '<tr class="border-b last:border-0 hover:bg-muted/20">' +
+                                '<td class="px-3 py-2 font-medium">' + escapeHtml(s.adm) + '</td>' +
+                                '<td class="px-3 py-2 font-medium">' + escapeHtml(s.name) + '</td>' +
+                                adminCells +
+                                '<td class="px-3 py-2 text-muted-foreground">' + escapeHtml(s.stream) + '</td>' +
+                                '<td class="px-3 py-2 text-right">' +
+                                    '<a href="' + escapeHtml(s.result_url) + '" class="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90">View Result</a>' +
+                                '</td>' +
+                            '</tr>'
+                        );
+                    }).join('');
+                    resultsBox.classList.remove('hidden');
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    statusEl.textContent = '';
+                    alertText.textContent = 'Network error while searching for student.';
+                    alertBox.classList.remove('hidden');
+                    resultsBox.classList.add('hidden');
+                }
+            }
+
+            searchInput?.addEventListener('input', function () {
+                const q = searchInput.value.trim();
+                clearBtn?.classList.toggle('hidden', q === '');
+                if (debounceTimer) clearTimeout(debounceTimer);
+                if (q === '') {
+                    resetSearch();
+                    return;
+                }
+                debounceTimer = setTimeout(function () {
+                    runSearch(q);
+                }, 220);
+            });
+
+            clearBtn?.addEventListener('click', function () {
+                searchInput.value = '';
+                clearBtn.classList.add('hidden');
+                resetSearch();
+                searchInput.focus();
+            });
+        })();
+
+        (function () {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             const wrapper = document.getElementById('download-results-wrapper');
             const toggleBtn = document.getElementById('download-results-btn');
@@ -323,16 +518,37 @@
                 if (!menu || !toggleBtn) return;
                 const rect = toggleBtn.getBoundingClientRect();
                 const vw = window.innerWidth;
+                const vh = window.innerHeight;
                 const margin = 12;
                 const width = Math.min(264, vw - margin * 2);
+
+                const wasHidden = menu.classList.contains('hidden');
+                if (wasHidden) {
+                    menu.style.visibility = 'hidden';
+                    menu.classList.remove('hidden');
+                }
+                const menuHeight = menu.offsetHeight || 190;
+                if (wasHidden) {
+                    menu.classList.add('hidden');
+                    menu.style.visibility = '';
+                }
+
                 let left = rect.right - width;
                 if (left < margin) {
                     left = Math.min(rect.left, vw - width - margin);
                 }
                 left = Math.max(margin, Math.min(left, vw - width - margin));
+
+                const spaceBelow = vh - rect.bottom - margin;
+                const spaceAbove = rect.top - margin;
+                let top = (spaceBelow < menuHeight + 6 && spaceAbove >= spaceBelow)
+                    ? rect.top - menuHeight - 6
+                    : rect.bottom + 6;
+                top = Math.max(margin, Math.min(top, vh - menuHeight - margin));
+
                 menu.style.width = width + 'px';
                 menu.style.left = left + 'px';
-                menu.style.top = (rect.bottom + 6) + 'px';
+                menu.style.top = top + 'px';
             }
 
             function setMenuOpen(open) {
@@ -349,6 +565,12 @@
                     positionMenu();
                 }
             });
+
+            window.addEventListener('scroll', function () {
+                if (menu && !menu.classList.contains('hidden')) {
+                    positionMenu();
+                }
+            }, true);
             window.addEventListener('scroll', function () {
                 if (menu && !menu.classList.contains('hidden')) {
                     positionMenu();

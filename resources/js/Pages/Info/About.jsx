@@ -1,4 +1,5 @@
 import InfoLayout from '@/Layouts/InfoLayout';
+import SeoHead from '@/Components/SeoHead';
 import { BarChart3, CheckCircle2, FileSpreadsheet, FileText, ShieldCheck, Users } from 'lucide-react';
 
 const HIGHLIGHTS = [
@@ -41,8 +42,45 @@ const HIGHLIGHTS = [
 ];
 
 export default function About() {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const schema = [
+        {
+            '@context': 'https://schema.org',
+            '@type': 'SoftwareApplication',
+            name: 'JamaJoint',
+            applicationCategory: 'EducationalApplication',
+            operatingSystem: 'Web',
+            description:
+                'JamaJoint is an online automated examination management and analysis system for Kenyan high school joint examinations, replacing manual Microsoft Excel analysis.',
+            url: `${origin}/about`,
+            areaServed: {
+                '@type': 'Country',
+                name: 'Kenya',
+            },
+            featureList: [
+                'Automated high school joint exam analysis',
+                'Printable PDF marksheets by stream',
+                'School Ranking, Stream Analysis, Overall Student Ranking, and Top Students',
+                'Competition ranking with tie handling and custom grading systems',
+            ],
+        },
+        {
+            '@context': 'https://schema.org',
+            '@type': 'Organization',
+            name: 'JamaJoint',
+            url: origin || undefined,
+            logo: origin ? `${origin}/images/jamajoint-logo.png` : undefined,
+        },
+    ];
+
     return (
         <InfoLayout title="About JamaJoint">
+            <SeoHead
+                title="About JamaJoint"
+                description="JamaJoint is an online automated examination analysis system for Kenyan high school joint exams, replacing tedious Microsoft Excel spreadsheets with instant rankings and PDF reports."
+                path="/about"
+                schema={schema}
+            />
             <div className="space-y-8">
                 <section className="rounded-lg border bg-card p-6 text-card-foreground sm:p-8">
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">

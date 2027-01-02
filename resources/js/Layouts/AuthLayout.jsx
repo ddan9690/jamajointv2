@@ -7,7 +7,14 @@ export default function AuthLayout({ title, subtitle, children }) {
                 <ThemeToggle />
             </div>
 
-            <div className="mb-6 text-2xl font-bold text-primary">JamaJoint</div>
+            <div className="mb-6 flex items-center gap-2.5 text-2xl font-bold text-primary">
+                <img
+                    src="/images/jamajoint-logo.png"
+                    alt="JamaJoint Logo"
+                    className="h-10 w-auto object-contain"
+                />
+                <span>JamaJoint</span>
+            </div>
 
             <div className="w-full max-w-md rounded-lg border bg-card p-6">
                 <h1 className="text-xl font-semibold">{title}</h1>

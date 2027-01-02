@@ -22,8 +22,13 @@ export default function InfoLayout({ title, children }) {
             <div className="flex min-h-screen flex-col bg-background text-foreground">
                 <header className="border-b bg-card">
                     <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:px-6">
-                        <Link href="/login" className="text-lg font-bold text-primary">
-                            JamaJoint
+                        <Link href="/login" className="flex items-center gap-2 text-lg font-bold text-primary">
+                            <img
+                                src="/images/jamajoint-logo.png"
+                                alt="JamaJoint Logo"
+                                className="h-8 w-auto object-contain"
+                            />
+                            <span>JamaJoint</span>
                         </Link>
                         <div className="flex items-center gap-2">
                             <ThemeToggle />

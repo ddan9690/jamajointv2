@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Link, useForm } from '@inertiajs/react';
 import AuthLayout from '@/Layouts/AuthLayout';
+import SeoHead from '@/Components/SeoHead';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
@@ -22,7 +23,11 @@ export default function Login({ status }) {
 
     return (
         <AuthLayout title="Log in" subtitle="Enter your email address and password to continue.">
-            <Head title="Login" />
+            <SeoHead
+                title="Login"
+                description="Sign in to JamaJoint — Kenya's online automated examination analysis system for high school joint examinations."
+                path="/login"
+            />
 
             {status && (
                 <div

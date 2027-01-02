@@ -1,0 +1,18 @@
+# JamaJoint
+
+> JamaJoint is an online automated examination management and analysis system built for Kenyan high school joint examinations. It replaces tedious, error-prone manual Microsoft Excel analysis with centralized online mark entry, automated grading, competition ranking, stream analysis, and print-ready official PDF reports.
+
+## What JamaJoint Does
+- Replaces manual Microsoft Excel workbooks for multi-school high school joint exams, cluster mocks, and academic benchmarking tests.
+- Automates weighted paper averages, KCSE/custom grading systems, complete-marks eligibility validation, and standard competition ranking (with proper tie handling).
+- Generates School Ranking, My School Results, Stream Analysis, Overall Student Ranking (10,000+ students), and Top Students (Top 50 Overall, Top 20 Male, Top 20 Female).
+- Produces print-ready PDF marksheets per school and stream as well as downloadable PDF examination reports.
+- Enforces strict role-based access control (Super Admin, Exam Admin, Teacher) and school-level data isolation in compliance with the Kenya Data Protection Act, 2019.
+
+## Public Pages
+- About JamaJoint: /about
+- Frequently Asked Questions: /faq
+- Privacy Policy: /privacy-policy
+- Terms & Conditions: /terms
+- Login: /login
+- Register: /register

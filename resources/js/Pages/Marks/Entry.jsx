@@ -7,25 +7,26 @@ import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 
-function validateScore(value) {
+function validateScore(value, maxOutOf = 100) {
     if (value === '' || value === null || value === undefined) {
         return null;
     }
 
     const str = String(value);
     if (!/^\d+$/.test(str)) {
-        return 'Enter digits only (0 to 100).';
+        return `Enter digits only (0 to ${maxOutOf}).`;
     }
 
     const num = Number(str);
-    if (num < 0 || num > 100) {
-        return 'Marks must be between 0 and 100.';
+    if (num < 0 || num > maxOutOf) {
+        return `Marks must be between 0 and ${maxOutOf}.`;
     }
 
     return null;
 }
 
 export default function Entry({ exam, school, stream, paper, students }) {
+    const maxOutOf = Math.max(1, Number(paper.out_of ?? 100));
     const schoolUrl = `/exams/${exam.id}/${exam.slug}/marks/schools/${school.id}/${school.slug}`;
     const streamUrl = `${schoolUrl}/streams/${stream.id}/${stream.slug}`;
     const submitUrl = `${streamUrl}/papers/${paper.id}`;
@@ -44,7 +45,7 @@ export default function Entry({ exam, school, stream, paper, students }) {
 
     function handleChange(studentId, value) {
         setScores((prev) => ({ ...prev, [studentId]: value }));
-        const message = validateScore(value);
+        const message = validateScore(value, maxOutOf);
         setErrors((prev) => ({ ...prev, [studentId]: message }));
     }
 
@@ -74,7 +75,7 @@ export default function Entry({ exam, school, stream, paper, students }) {
         const freshErrors = {};
         let firstInvalidIndex = -1;
         students.forEach((s, index) => {
-            const msg = validateScore(scores[s.id]);
+            const msg = validateScore(scores[s.id], maxOutOf);
             if (msg) {
                 freshErrors[s.id] = msg;
                 if (firstInvalidIndex === -1) firstInvalidIndex = index;
@@ -187,7 +188,7 @@ export default function Entry({ exam, school, stream, paper, students }) {
                                                         }}
                                                         type="number"
                                                         min="0"
-                                                        max="100"
+                                                        max={maxOutOf}
                                                         step="1"
                                                         inputMode="numeric"
                                                         value={scores[student.id] ?? ''}

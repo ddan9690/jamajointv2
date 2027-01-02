@@ -1574,6 +1574,153 @@ class ExamResultSnapshotService
         ];
     }
 
+    /**
+     * Live-search eligible students in this examination by admission number (scoped to a school when provided).
+     */
+    public function searchStudentsInSnapshot(
+        Exam $exam,
+        ExamResultSnapshot $snapshot,
+        string $query,
+        ?int $schoolId = null,
+        int $limit = 10
+    ): array {
+        $trimmed = trim($query);
+        if ($trimmed === '') {
+            return [];
+        }
+
+        $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($trimmed));
+        $pattern = "%{$escaped}%";
+
+        $rows = DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->when($schoolId !== null, fn ($q) => $q->where('school_id', $schoolId))
+            ->whereRaw('LOWER(admission_number) LIKE ?', [$pattern])
+            ->orderByRaw('CASE WHEN LOWER(admission_number) = ? THEN 0 ELSE 1 END', [mb_strtolower($trimmed)])
+            ->orderBy('row_num')
+            ->limit($limit)
+            ->get([
+                'student_id',
+                'school_id',
+                'admission_number',
+                'student_name',
+                'school_name',
+                'stream_name',
+                'gender',
+            ]);
+
+        return $rows->map(fn (object $row) => [
+            'student_id' => (int) $row->student_id,
+            'school_id' => (int) $row->school_id,
+            'adm' => (string) $row->admission_number,
+            'name' => (string) $row->student_name,
+            'school' => (string) $row->school_name,
+            'stream' => $row->stream_name !== null && $row->stream_name !== '' ? (string) $row->stream_name : '—',
+            'gender' => $row->gender !== null && $row->gender !== '' ? (string) $row->gender : '—',
+            'result_url' => route('exams.results.students.show', [$exam->id, $exam->slug, (int) $row->student_id]),
+        ])->values()->all();
+    }
+
+    /**
+     * Build a single student's complete result breakdown from the active snapshot,
+     * including per-paper marks & grades, average, overall grade, school position, and overall position.
+     */
+    public function getSingleStudentResultPayload(
+        Exam $exam,
+        ExamResultSnapshot $snapshot,
+        int $studentId
+    ): ?array {
+        $record = DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->where('student_id', $studentId)
+            ->first([
+                'student_id',
+                'school_id',
+                'position',
+                'admission_number',
+                'student_name',
+                'school_name',
+                'stream_name',
+                'gender',
+                'paper_scores',
+                'raw_avg',
+                'avg',
+                'grade',
+                'points',
+            ]);
+
+        if (! $record) {
+            return null;
+        }
+
+        $meta = $this->buildStudentRankingMeta($snapshot);
+        $papers = $meta['papers'];
+
+        $gradings = Grading::where('grading_system_id', $exam->grading_system_id)
+            ->orderByDesc('min_score')
+            ->orderByDesc('points')
+            ->get(['grade', 'min_score', 'max_score', 'points']);
+        $scoreToBand = $gradings->isNotEmpty() ? $this->resultService->buildScoreLookup($gradings) : [];
+
+        $rawScores = is_string($record->paper_scores)
+            ? json_decode($record->paper_scores, true)
+            : (is_array($record->paper_scores) ? $record->paper_scores : []);
+        $rawScores = is_array($rawScores) ? $rawScores : [];
+
+        $paperResults = [];
+        foreach ($papers as $paper) {
+            $pid = (int) $paper['id'];
+            $outOf = max(1, (int) ($paper['out_of'] ?? 100));
+            $score = array_key_exists((string) $pid, $rawScores)
+                ? (int) $rawScores[(string) $pid]
+                : (array_key_exists($pid, $rawScores) ? (int) $rawScores[$pid] : null);
+
+            $paperGrade = null;
+            if ($score !== null && ! empty($scoreToBand)) {
+                $pct = $this->resultService->clampScore((int) round(($score / $outOf) * 100));
+                $paperGrade = $scoreToBand[$pct]->grade ?? null;
+            }
+
+            $paperResults[] = [
+                'id' => $pid,
+                'name' => $paper['name'],
+                'out_of' => $outOf,
+                'score' => $score,
+                'grade' => $paperGrade ?? '—',
+            ];
+        }
+
+        $schoolTotal = (int) DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->where('school_id', $record->school_id)
+            ->count();
+
+        $schoolPosition = 1 + (int) DB::table('exam_result_snapshot_students')
+            ->where('snapshot_id', $snapshot->id)
+            ->where('school_id', $record->school_id)
+            ->where('position', '<', (int) $record->position)
+            ->count();
+
+        return [
+            'student_id' => (int) $record->student_id,
+            'school_id' => (int) $record->school_id,
+            'adm' => (string) $record->admission_number,
+            'name' => (string) $record->student_name,
+            'school' => (string) $record->school_name,
+            'stream' => $record->stream_name !== null && $record->stream_name !== '' ? (string) $record->stream_name : '—',
+            'gender' => $record->gender !== null && $record->gender !== '' ? (string) $record->gender : '—',
+            'raw_avg' => round((float) $record->raw_avg, 2),
+            'avg' => (int) $record->avg,
+            'grade' => $record->grade ?? '—',
+            'points' => (int) $record->points,
+            'school_position' => $schoolPosition,
+            'school_total' => $schoolTotal,
+            'overall_position' => (int) $record->position,
+            'overall_total' => (int) $snapshot->total_students_count,
+            'papers' => $paperResults,
+        ];
+    }
+
     public function toResultsPayload(ExamResultSnapshot $snapshot): array
     {
         return [

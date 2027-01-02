@@ -242,14 +242,16 @@ class MarkEntryController extends Controller
         $this->checkStream($exam, $school, $stream, $streamSlug);
         abort_unless($paper->exam_id === $exam->id, 404);
 
+        $maxMarks = max(1, (int) $paper->out_of);
+
         $data = $request->validate([
             'marks' => ['required', 'array', 'min:1'],
             'marks.*.student_id' => ['required', 'integer'],
-            'marks.*.score' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'marks.*.score' => ['nullable', 'integer', 'min:0', "max:{$maxMarks}"],
         ], [
-            'marks.*.score.integer' => 'Marks must be a whole number between 0 and 100.',
-            'marks.*.score.min' => 'Marks must be between 0 and 100.',
-            'marks.*.score.max' => 'Marks must be between 0 and 100.',
+            'marks.*.score.integer' => "Marks must be a whole number between 0 and {$maxMarks}.",
+            'marks.*.score.min' => "Marks must be between 0 and {$maxMarks}.",
+            'marks.*.score.max' => "Marks must be between 0 and {$maxMarks}.",
         ]);
 
         $incoming = collect($data['marks']);

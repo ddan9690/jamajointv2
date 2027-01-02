@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Exam;
+use App\Services\ExamSnapshotInvalidator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -66,6 +67,8 @@ class ExamPaperController extends Controller
                 );
             }
         });
+
+        app(ExamSnapshotInvalidator::class)->invalidateExam($exam->id, 'papers_updated');
 
         return back();
     }

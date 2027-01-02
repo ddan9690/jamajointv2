@@ -33,7 +33,14 @@ export default function Sidebar({ open }) {
                 open ? 'translate-x-0' : '-translate-x-full'
             }`}
         >
-            <div className="flex h-14 items-center border-b px-5 font-bold text-primary">JamaJoint</div>
+            <div className="flex h-14 items-center gap-2.5 border-b px-5">
+                <img
+                    src="/images/jamajoint-logo.png"
+                    alt="JamaJoint Logo"
+                    className="h-8 w-auto object-contain"
+                />
+                <span className="font-bold text-primary">JamaJoint</span>
+            </div>
             <nav className="flex flex-col gap-1 p-3">
                 {links
                     .filter((link) => !link.roles || link.roles.includes(role))

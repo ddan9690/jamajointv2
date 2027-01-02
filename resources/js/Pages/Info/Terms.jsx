@@ -1,4 +1,5 @@
 import InfoLayout from '@/Layouts/InfoLayout';
+import SeoHead from '@/Components/SeoHead';
 
 const SECTIONS = [
     {
@@ -73,6 +74,11 @@ const SECTIONS = [
 export default function Terms() {
     return (
         <InfoLayout title="Terms & Conditions">
+            <SeoHead
+                title="Terms & Conditions"
+                description="Terms and Conditions governing the use of JamaJoint for Kenyan high school joint examinations."
+                path="/terms"
+            />
             <div className="space-y-6">
                 <section className="rounded-lg border bg-card p-6 text-card-foreground">
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">

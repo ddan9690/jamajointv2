@@ -1,4 +1,5 @@
 import InfoLayout from '@/Layouts/InfoLayout';
+import SeoHead from '@/Components/SeoHead';
 
 const SECTIONS = [
     {
@@ -70,6 +71,11 @@ const SECTIONS = [
 export default function PrivacyPolicy() {
     return (
         <InfoLayout title="Privacy Policy">
+            <SeoHead
+                title="Privacy Policy"
+                description="JamaJoint Privacy Policy governed by the Constitution of Kenya, 2010 and the Kenya Data Protection Act, 2019."
+                path="/privacy-policy"
+            />
             <div className="space-y-6">
                 <section className="rounded-lg border bg-card p-6 text-card-foreground">
                     <p className="text-xs font-semibold uppercase tracking-wider text-primary">

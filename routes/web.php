@@ -32,6 +32,7 @@ Route::get('/about', [InfoController::class, 'about'])->name('info.about');
 Route::get('/faq', [InfoController::class, 'faq'])->name('info.faq');
 Route::get('/privacy-policy', [InfoController::class, 'privacy'])->name('info.privacy');
 Route::get('/terms', [InfoController::class, 'terms'])->name('info.terms');
+Route::get('/sitemap.xml', [InfoController::class, 'sitemap'])->name('info.sitemap');
 
 /*
 |--------------------------------------------------------------------------
@@ -130,6 +131,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}/{slug}/results/schools/{school}/{schoolSlug}/data', [ResultsController::class, 'schoolPerformanceData'])->name('results.schools.show.data');
         Route::get('/{id}/{slug}/results/students', [ResultsController::class, 'studentRanking'])->name('results.students');
         Route::get('/{id}/{slug}/results/students/data', [ResultsController::class, 'studentRankingData'])->name('results.students.data');
+        Route::get('/{id}/{slug}/results/students/search', [ResultsController::class, 'searchStudent'])->name('results.students.search');
+        Route::get('/{id}/{slug}/results/students/{student}', [ResultsController::class, 'studentResult'])->whereNumber('student')->name('results.students.show');
         Route::get('/{id}/{slug}/results/top-students', [ResultsController::class, 'topStudents'])->name('results.top-students');
         Route::get('/{id}/{slug}/results/top-students/data', [ResultsController::class, 'topStudentsData'])->name('results.top-students.data');
         Route::get('/{id}/{slug}/results/my-school', [ResultsController::class, 'mySchoolResults'])->name('results.my-school');

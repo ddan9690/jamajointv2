@@ -26,6 +26,6 @@ class ExamAdmin extends Pivot
 
     public function addedBy()
     {
-        return $this->belongsTo(User::class, 'added_by');
+        return $this->belongsTo(User::class, 'added_by')->withTrashed();
     }
 }

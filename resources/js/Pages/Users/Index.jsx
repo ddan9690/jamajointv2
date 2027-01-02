@@ -162,7 +162,7 @@ export default function Index({ users, counties, schools, filters }) {
                                     className="px-2 sm:px-4 py-2 font-medium cursor-pointer hover:text-foreground select-none"
                                     onClick={() => handleSort('last_active_at')}
                                 >
-                                    Last Login {renderSortIcon('last_active_at')}
+                                    Activity {renderSortIcon('last_active_at')}
                                 </th>
                                 <th className="px-2 sm:px-4 py-2 text-right font-medium">Actions</th>
                             </tr>
@@ -193,13 +193,34 @@ export default function Index({ users, counties, schools, filters }) {
                                         />
                                     </td>
                                     <td className="px-2 sm:px-4 py-2.5">
-                                        {user.last_login_human === 'online' ? (
-                                            <span className="inline-flex items-center gap-1.5 font-medium text-green-600 dark:text-green-400">
-                                                <span className="size-2 rounded-full bg-green-500 animate-pulse" />
-                                                online
-                                            </span>
+                                        {user.is_online ? (
+                                            <div className="flex flex-col">
+                                                <span className="inline-flex items-center gap-1.5 font-medium text-green-600 dark:text-green-400">
+                                                    <span className="size-2 rounded-full bg-green-500 animate-pulse" />
+                                                    Online
+                                                </span>
+                                                <span
+                                                    className="text-[11px] text-muted-foreground"
+                                                    title={user.last_login_exact || ''}
+                                                >
+                                                    Login: {user.last_login_human}
+                                                </span>
+                                            </div>
                                         ) : (
-                                            <span className="text-muted-foreground text-xs">{user.last_login_human}</span>
+                                            <div className="flex flex-col">
+                                                <span
+                                                    className="text-xs font-medium text-foreground"
+                                                    title={user.last_active_exact || ''}
+                                                >
+                                                    {user.last_active_human}
+                                                </span>
+                                                <span
+                                                    className="text-[11px] text-muted-foreground"
+                                                    title={user.last_login_exact || ''}
+                                                >
+                                                    Login: {user.last_login_human}
+                                                </span>
+                                            </div>
                                         )}
                                     </td>
                                     <td className="px-2 sm:px-4 py-2.5 text-right">

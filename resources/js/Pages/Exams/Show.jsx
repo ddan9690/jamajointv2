@@ -170,8 +170,8 @@ export default function Show({ exam, examPapers, schools, registeredCount, filte
                     {/* Status */}
                     <div className="flex flex-wrap items-center justify-between gap-2 p-4">
                         <div className="flex items-center gap-2">
-                            <span className={badge(published)}>{published ? 'Published' : 'Draft'}</span>
-                            <span>{published ? 'This exam is published.' : 'This exam is still a draft.'}</span>
+                            <span className={badge(published)}>{published ? 'Published' : 'Unpublished'}</span>
+                            <span>{published ? 'This exam is published.' : 'This exam is unpublished.'}</span>
                         </div>
                         {canManage && (
                             <Button
@@ -179,12 +179,12 @@ export default function Show({ exam, examPapers, schools, registeredCount, filte
                                 variant="outline"
                                 onClick={() =>
                                     published
-                                        ? change('status', 'draft', 'Change to draft?', 'The exam will be marked as a draft.', 'Exam is now a draft')
+                                        ? change('status', 'unpublished', 'Unpublish this exam?', 'The exam will be marked as unpublished.', 'Exam unpublished')
                                         : change('status', 'published', 'Publish this exam?', 'The exam will be marked as published.', 'Exam published')
                                 }
                             >
                                 {published ? <FilePen className="size-4" /> : <FileCheck className="size-4" />}
-                                {published ? 'Change to draft' : 'Publish exam'}
+                                {published ? 'Unpublish exam' : 'Publish exam'}
                             </Button>
                         )}
                     </div>

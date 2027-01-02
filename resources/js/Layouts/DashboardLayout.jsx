@@ -1,11 +1,36 @@
-import { useState } from 'react';
-import { Head } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
+import { Head, usePage } from '@inertiajs/react';
+import axios from 'axios';
 import Sidebar from '@/Components/Sidebar';
 import Navbar from '@/Components/Navbar';
 import Footer from '@/Components/Footer';
 
 export default function DashboardLayout({ title, children }) {
     const [open, setOpen] = useState(false);
+    const { auth } = usePage().props;
+
+    useEffect(() => {
+        if (!auth?.user) return;
+
+        const sendHeartbeat = () => {
+            if (document.visibilityState === 'visible') {
+                axios.post('/dashboard/heartbeat').catch(() => {});
+            }
+        };
+
+        const timer = setInterval(sendHeartbeat, 45000);
+        const onVisibility = () => {
+            if (document.visibilityState === 'visible') {
+                sendHeartbeat();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
+    }, [auth?.user?.id]);
 
     return (
         <>

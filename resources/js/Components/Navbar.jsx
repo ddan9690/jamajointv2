@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
+import axios from 'axios';
 import Swal from 'sweetalert2';
 import { LogOut, Menu, User } from 'lucide-react';
 import ThemeToggle from '@/Components/ThemeToggle';
@@ -13,7 +14,31 @@ export default function Navbar({ onOpenMobileMenu }) {
 
     const [dropdownOpen, setDropdownOpen] = useState(false);
     const [onlineModalOpen, setOnlineModalOpen] = useState(false);
+    const [onlineCount, setOnlineCount] = useState(online_users_count ?? 0);
     const dropdownRef = useRef(null);
+
+    useEffect(() => {
+        setOnlineCount(online_users_count ?? 0);
+    }, [online_users_count]);
+
+    useEffect(() => {
+        if (user.role !== 'super_admin') return;
+
+        const refreshCount = () => {
+            if (document.visibilityState === 'visible') {
+                axios.get('/dashboard/online-list')
+                    .then((res) => {
+                        if (typeof res.data?.count === 'number') {
+                            setOnlineCount(res.data.count);
+                        }
+                    })
+                    .catch(() => {});
+            }
+        };
+
+        const timer = setInterval(refreshCount, 30000);
+        return () => clearInterval(timer);
+    }, [user.role]);
 
     useEffect(() => {
         function handleClickOutside(event) {
@@ -69,7 +94,7 @@ export default function Navbar({ onOpenMobileMenu }) {
                             <span className="relative inline-flex size-2 rounded-full bg-green-500" />
                         </span>
                         <span className="text-muted-foreground uppercase tracking-wider text-[11px]">online :</span>
-                        <span className="font-semibold text-foreground">{online_users_count ?? 0}</span>
+                        <span className="font-semibold text-foreground">{onlineCount}</span>
                     </button>
                 </div>
             )}
@@ -120,6 +145,7 @@ export default function Navbar({ onOpenMobileMenu }) {
                 open={onlineModalOpen}
                 onClose={() => setOnlineModalOpen(false)}
                 endpoint="/dashboard/online-list"
+                onCountChange={setOnlineCount}
             />
         </header>
     );

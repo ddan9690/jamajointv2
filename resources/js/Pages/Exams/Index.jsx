@@ -20,17 +20,12 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 
 function StatusBadge({ status }) {
-    const normalized = String(status || '').toLowerCase();
-    const label = normalized
-        ? normalized.charAt(0).toUpperCase() + normalized.slice(1)
-        : 'Unknown';
+    const isPublished = String(status || '').toLowerCase() === 'published';
+    const label = isPublished ? 'Published' : 'Unpublished';
 
-    const style =
-        normalized === 'published'
-            ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
-            : normalized === 'draft'
-              ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-              : 'bg-muted text-muted-foreground';
+    const style = isPublished
+        ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
+        : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300';
 
     return (
         <span
@@ -52,7 +47,7 @@ function ExamCard({ exam, canEdit, canDelete, onEdit, onDelete }) {
                     <h2 className="min-w-0 break-words text-sm font-semibold leading-snug text-foreground sm:text-base">
                         {exam.name}
                     </h2>
-                    <StatusBadge status={exam.status} />
+                    {canEdit && <StatusBadge status={exam.status} />}
                 </div>
 
                 {/* Examination Details */}

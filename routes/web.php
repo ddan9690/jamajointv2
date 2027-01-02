@@ -61,6 +61,7 @@ Route::middleware('auth')->group(function () {
     // Dashboard
     Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/dashboard/online-list', [DashboardController::class, 'onlineList'])->name('dashboard.online-list');
+    Route::post('/dashboard/heartbeat', [DashboardController::class, 'heartbeat'])->name('dashboard.heartbeat');
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
     // Profile

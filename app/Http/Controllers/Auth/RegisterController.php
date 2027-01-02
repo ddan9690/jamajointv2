@@ -42,7 +42,12 @@ class RegisterController extends Controller
             'school_id.exists' => 'The selected school is not in the selected county.',
         ]);
 
-        $user = User::create($data);
+        $user = User::create([
+            ...$data,
+            'last_login_at' => now(),
+            'last_login_ip' => $request->ip(),
+            'last_active_at' => now(),
+        ]);
 
         Auth::login($user);
         $request->session()->regenerate();

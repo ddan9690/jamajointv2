@@ -17,7 +17,7 @@ export default function ExamModal({ open, onClose, exam, academicYears, forms, s
         form_id: forms[0]?.id ?? '',
         subject_id: subjects[0]?.id ?? '',
         grading_system_id: gradingSystems[0]?.id ?? '',
-        status: 'draft',
+        status: 'unpublished',
         results_visibility: 'admins_only',
         mark_submission_mode: 'admins_only',
     });
@@ -32,7 +32,7 @@ export default function ExamModal({ open, onClose, exam, academicYears, forms, s
                     form_id: exam.form_id ?? '',
                     subject_id: exam.subject_id ?? '',
                     grading_system_id: exam.grading_system_id ?? '',
-                    status: exam.status ?? 'draft',
+                    status: exam.status === 'published' ? 'published' : 'unpublished',
                     results_visibility: exam.results_visibility ?? 'admins_only',
                     mark_submission_mode: exam.mark_submission_mode ?? 'admins_only',
                 });
@@ -43,7 +43,7 @@ export default function ExamModal({ open, onClose, exam, academicYears, forms, s
                     form_id: forms[0]?.id ?? '',
                     subject_id: subjects[0]?.id ?? '',
                     grading_system_id: gradingSystems[0]?.id ?? '',
-                    status: 'draft',
+                    status: 'unpublished',
                     results_visibility: 'admins_only',
                     mark_submission_mode: 'admins_only',
                 });
@@ -170,7 +170,7 @@ export default function ExamModal({ open, onClose, exam, academicYears, forms, s
                                 onChange={(e) => setData('status', e.target.value)}
                                 className="flex h-9 w-full rounded-md border border-input bg-background px-2.5 py-1 text-xs"
                             >
-                                <option value="draft">Draft</option>
+                                <option value="unpublished">Unpublished</option>
                                 <option value="published">Published</option>
                             </select>
                         </div>

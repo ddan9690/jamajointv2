@@ -56,6 +56,10 @@ class LoginController extends Controller
 
     public function destroy(Request $request)
     {
+        if ($user = $request->user()) {
+            $user->forceFill(['last_active_at' => null])->saveQuietly();
+        }
+
         Auth::logout();
 
         $request->session()->invalidate();

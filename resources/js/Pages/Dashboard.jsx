@@ -4,7 +4,7 @@ import { BarChart3, ClipboardList, PencilLine, Settings2 } from 'lucide-react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { Button } from '@/Components/ui/button';
 
-function ExamCard({ exam }) {
+function ExamCard({ exam, showStatus }) {
     const base = `/exams/${exam.id}/${exam.slug}`;
     const published = exam.status === 'published';
 
@@ -13,15 +13,17 @@ function ExamCard({ exam }) {
             <div className="space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                     <h2 className="font-semibold">{exam.name}</h2>
-                    <span
-                        className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${
-                            published
-                                ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
-                                : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                        }`}
-                    >
-                        {published ? 'Published' : 'Draft'}
-                    </span>
+                    {showStatus && (
+                        <span
+                            className={`shrink-0 rounded px-2 py-0.5 text-xs font-medium ${
+                                published
+                                    ? 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
+                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                            }`}
+                        >
+                            {published ? 'Published' : 'Unpublished'}
+                        </span>
+                    )}
                 </div>
                 <p className="text-muted-foreground">{exam.subject}</p>
                 <p className="text-muted-foreground">
@@ -66,6 +68,7 @@ function ExamCard({ exam }) {
 export default function Dashboard({ stats = [], exams = [], isSuperAdmin = false }) {
     const { auth } = usePage().props;
     const firstName = auth?.user?.name ? auth.user.name.split(' ')[0] : 'User';
+    const showStatus = auth?.user?.role === 'super_admin' || auth?.user?.role === 'exam_admin';
 
     const [showWelcome, setShowWelcome] = useState(true);
 
@@ -119,7 +122,7 @@ export default function Dashboard({ stats = [], exams = [], isSuperAdmin = false
             ) : (
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                     {exams.map((exam) => (
-                        <ExamCard key={exam.id} exam={exam} />
+                        <ExamCard key={exam.id} exam={exam} showStatus={showStatus} />
                     ))}
                 </div>
             )}

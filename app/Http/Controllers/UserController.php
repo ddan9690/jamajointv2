@@ -6,7 +6,9 @@ use App\Models\County;
 use App\Models\School;
 use App\Models\User;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -38,22 +40,32 @@ class UserController extends Controller
             ->when($sort === 'school', fn($q) => $q->leftJoin('schools', 'users.school_id', '=', 'schools.id')
                 ->orderBy('schools.name', $direction)
                 ->select('users.*'))
-            ->when(!in_array($sort, ['county', 'school']), fn($q) => $q->orderBy($sort, $direction))
+            ->when($sort === 'last_active_at', fn($q) => $q->orderByRaw("COALESCE(last_active_at, last_login_at) {$direction}"))
+            ->when(!in_array($sort, ['county', 'school', 'last_active_at']), fn($q) => $q->orderBy($sort, $direction))
             ->paginate(15)
             ->withQueryString()
-            ->through(fn($user) => [
-                'id' => $user->id,
-                'name' => $user->name,
-                'email' => $user->email,
-                'phone' => $user->phone,
-                'role' => $user->role,
-                'status' => $user->status,
-                'county_id' => $user->county_id,
-                'county' => $user->county?->name,
-                'school_id' => $user->school_id,
-                'school' => $user->school?->name,
-                'last_login_human' => $this->formatLastLogin($user),
-            ]);
+            ->through(function ($user) {
+                $isOnline = (bool) ($user->last_active_at && $user->last_active_at->gte(now()->subMinutes(2)));
+                $lastEngagement = $user->last_active_at ?? $user->last_login_at;
+
+                return [
+                    'id' => $user->id,
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $user->phone,
+                    'role' => $user->role,
+                    'status' => $user->status,
+                    'county_id' => $user->county_id,
+                    'county' => $user->county?->name,
+                    'school_id' => $user->school_id,
+                    'school' => $user->school?->name,
+                    'is_online' => $isOnline,
+                    'last_active_human' => $isOnline ? 'Online' : ($lastEngagement?->diffForHumans() ?? 'Never'),
+                    'last_active_exact' => $lastEngagement?->format('d M Y, H:i'),
+                    'last_login_human' => $user->last_login_at?->diffForHumans() ?? 'Never',
+                    'last_login_exact' => $user->last_login_at?->format('d M Y, H:i'),
+                ];
+            });
 
         return Inertia::render('Users/Index', [
             'users' => $users,
@@ -127,22 +139,29 @@ class UserController extends Controller
             return back()->withErrors(['error' => 'You cannot delete your own account.']);
         }
 
-        $user->delete();
+        if ($user->isSuperAdmin() && User::where('role', 'super_admin')->count() <= 1) {
+            return back()->withErrors(['error' => 'You cannot delete the last super admin account.']);
+        }
+
+        DB::transaction(function () use ($user) {
+            $user->adminExams()->detach();
+
+            if (Schema::hasTable('sessions')) {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            }
+
+            $prefix = 'deleted_' . $user->id . '_';
+            $user->forceFill([
+                'status' => 'inactive',
+                'last_active_at' => null,
+                'email' => Str::limit($prefix . $user->email, 250, ''),
+                'phone' => Str::limit($prefix . $user->phone, 250, ''),
+            ])->saveQuietly();
+
+            $user->delete();
+        });
 
         return back()->with('success', 'User deleted successfully.');
-    }
-
-    private function formatLastLogin($user): string
-    {
-        if ($user->last_active_at && $user->last_active_at->diffInSeconds(now()) < 120) {
-            return 'online';
-        }
-
-        if (!$user->last_login_at) {
-            return 'Never';
-        }
-
-        return $user->last_login_at->diffForHumans();
     }
 
     private function formatPhone(string $phone): string

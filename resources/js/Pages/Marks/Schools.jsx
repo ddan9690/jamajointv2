@@ -10,13 +10,10 @@ export default function Schools({ exam, schools }) {
             <div className="mx-auto max-w-5xl space-y-6">
                 <MarksHeader exam={exam} title="Participating Schools" back="/" />
 
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-sm text-muted-foreground">
-                        Select a school to enter marks or download printable marksheets.
-                    </p>
-                    <Button asChild variant="outline" size="sm">
+                <div className="flex justify-end">
+                    <Button asChild className="px-4 py-2 font-medium shadow-xs">
                         <Link href={`/exams/${exam.id}/${exam.slug}/marks/marksheets`}>
-                            <FileSpreadsheet className="mr-1.5 size-4" />
+                            <FileSpreadsheet className="mr-2 size-4" />
                             Marksheets
                         </Link>
                     </Button>

@@ -26,12 +26,14 @@ class ExamController extends Controller
             ->visibleTo($user)
             ->with(['academicYear', 'form', 'subject', 'gradingSystem', 'creator'])
             ->when($search !== '', function ($query) use ($search) {
-                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
+                $lower = mb_strtolower($search);
+                $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $lower);
                 $pattern = "%{$escaped}%";
 
-                $query->where(function ($q) use ($pattern) {
+                $query->where(function ($q) use ($pattern, $lower) {
                     $q->whereRaw('LOWER(exams.name) LIKE ?', [$pattern])
                         ->orWhereRaw('LOWER(exams.status) LIKE ?', [$pattern])
+                        ->when(str_contains('unpublished', $lower), fn ($s) => $s->orWhereIn('exams.status', ['draft', 'unpublished']))
                         ->orWhereHas('subject', fn ($s) => $s->whereRaw('LOWER(name) LIKE ?', [$pattern]))
                         ->orWhereHas('academicYear', fn ($y) => $y->whereRaw('LOWER(name) LIKE ?', [$pattern]))
                         ->orWhereHas('form', fn ($f) => $f->whereRaw('LOWER(name) LIKE ?', [$pattern]));
@@ -160,7 +162,7 @@ class ExamController extends Controller
         Gate::authorize('manage', $exam);
 
         $data = $request->validate([
-            'status' => ['sometimes', 'in:draft,published'],
+            'status' => ['sometimes', 'in:draft,unpublished,published'],
             'results_visibility' => ['sometimes', 'in:public,admins_only'],
             'mark_submission_mode' => ['sometimes', 'in:teachers,admins_only'],
         ]);
@@ -195,7 +197,7 @@ class ExamController extends Controller
             'form_id' => ['required', 'exists:forms,id'],
             'subject_id' => ['required', 'exists:subjects,id'],
             'grading_system_id' => ['required', 'exists:grading_systems,id'],
-            'status' => ['required', 'in:draft,published'],
+            'status' => ['required', 'in:draft,unpublished,published'],
             'results_visibility' => ['required', 'in:public,admins_only'],
             'mark_submission_mode' => ['required', 'in:teachers,admins_only'],
         ];

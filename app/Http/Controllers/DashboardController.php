@@ -47,15 +47,43 @@ class DashboardController extends Controller
         ]);
     }
 
-    /** Users active in the last 2 minutes (super admin only). Needs a last_active_at column on users. */
+    /** Lightweight heartbeat to keep active users marked live. */
+    public function heartbeat(Request $request)
+    {
+        if ($user = $request->user()) {
+            $user->forceFill([
+                'last_active_at' => now(),
+                'last_login_ip' => $request->ip(),
+            ])->saveQuietly();
+        }
+
+        return response()->noContent();
+    }
+
+    /** Users active in the last 2 minutes (super admin only). */
     public function onlineList(Request $request)
     {
         abort_unless($request->user()->isSuperAdmin(), 403);
 
-        return User::with('school:id,name')
+        $users = User::with('school:id,name')
             ->where('last_active_at', '>=', now()->subMinutes(2))
+            ->orderByDesc('last_active_at')
             ->orderBy('name')
-            ->get(['id', 'name', 'school_id', 'phone']);
+            ->get(['id', 'name', 'role', 'school_id', 'phone', 'last_active_at']);
+
+        return response()->json([
+            'count' => $users->count(),
+            'window_minutes' => 2,
+            'users' => $users->map(fn (User $u) => [
+                'id' => $u->id,
+                'name' => $u->name,
+                'role' => $u->role,
+                'school' => $u->school?->name ?? 'Unassigned',
+                'phone' => $u->phone,
+                'last_active_human' => $u->last_active_at?->diffForHumans() ?? 'Just now',
+                'is_self' => $u->id === $request->user()->id,
+            ])->values(),
+        ]);
     }
 
     private function card(Exam $exam, User $user): array
